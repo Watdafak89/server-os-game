@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6.1" />
+  <link rel="stylesheet" href="styles.css?v=7.0" />
 </head>
 <body>
   <div class="cyber-bg" aria-hidden="true"></div>
@@ -147,6 +147,7 @@
           <span class="stage-chip" id="titleCloudStatus">💾 Local Mode</span>
         </div>
         <div class="title-mini-btns">
+          <button class="icon-btn font-scale-btn" id="titleFontScaleBtn" title="ปรับขนาดตัวอักษรสำหรับโปรเจคเตอร์ (ปกติ / ใหญ่ / ใหญ่มาก)">A</button>
           <button class="icon-btn" id="titleBgmBtn" title="เปิด/ปิดดนตรีพื้นหลัง (BGM)">🎵</button>
           <button class="icon-btn" id="titleSoundBtn" title="เปิด/ปิดเอฟเฟกต์เสียง (SFX)">🔊</button>
           <button class="icon-btn" id="titleThemeBtn" title="สลับโหมดมืด/สว่าง">☀️</button>
@@ -194,6 +195,7 @@
       </div>
 
       <div class="hud-controls">
+        <button class="icon-btn font-scale-btn" id="hudFontScaleBtn" title="ปรับขนาดตัวอักษรสำหรับโปรเจคเตอร์ (ปกติ / ใหญ่ / ใหญ่มาก)">A</button>
         <button class="icon-btn" id="hudBgmBtn" title="เปิด/ปิดดนตรีพื้นหลัง (BGM)">🎵</button>
         <button class="icon-btn" id="hudSoundBtn" title="เปิด/ปิดเอฟเฟกต์เสียง (SFX)">🔊</button>
         <button class="icon-btn" id="hudThemeBtn" title="สลับโหมดมืด/สว่าง (โปรเจคเตอร์)">☀️</button>
@@ -609,6 +611,7 @@
           <div class="options-grid" id="battleOptions"></div>
           <div class="debrief-box hidden" id="battleDebrief"></div>
           <div class="battle-footer">
+            <div class="kbd-hint" id="battleKbdHint">⌨️ คีย์ลัด: กด <kbd>1</kbd>–<kbd>4</kbd> หรือ <kbd>A</kbd>–<kbd>D</kbd> เลือกคำตอบ • <kbd>Enter</kbd> / <kbd>Space</kbd> ไปต่อ</div>
             <button class="btn btn-neon hidden" id="battleNextBtn">โจมตีขั้นถัดไป ⚡</button>
           </div>
         </div>
@@ -647,7 +650,7 @@
           <aside class="panel cli-sidebar">
             <div class="panel-header">
               <h3>📋 ภารกิจ Terminal</h3>
-              <span class="stage-chip" id="cliProgressChip">0 / 14</span>
+              <span class="stage-chip" id="cliProgressChip">0 / 30</span>
             </div>
             <div id="cliMissionList" class="cli-mission-list"></div>
 
@@ -807,8 +810,8 @@
           <div class="os-switch-group">
             <button class="btn btn-neon btn-sm puzzle-tab active" data-ptab="chmod">🔐 CHMOD (8)</button>
             <button class="btn btn-ghost btn-sm puzzle-tab" data-ptab="raid">💾 RAID (6)</button>
-            <button class="btn btn-ghost btn-sm puzzle-tab" data-ptab="firewall">🧱 Firewall (6)</button>
-            <button class="btn btn-ghost btn-sm puzzle-tab" data-ptab="subnet">📡 Subnet (6)</button>
+            <button class="btn btn-ghost btn-sm puzzle-tab" data-ptab="firewall">🧱 Firewall (8)</button>
+            <button class="btn btn-ghost btn-sm puzzle-tab" data-ptab="subnet">📡 Subnet (8)</button>
           </div>
         </div>
 
@@ -936,14 +939,14 @@
           <div class="panel">
             <div class="panel-header">
               <h3>🧱 ภารกิจตั้งกฎ Firewall (Firewall Rule Master)</h3>
-              <span class="stage-chip" id="fwSolvedChip">ผ่านแล้ว 0 / 6</span>
+              <span class="stage-chip" id="fwSolvedChip">ผ่านแล้ว 0 / 8</span>
             </div>
             <div class="vault-mission-box">
               <div class="sector-kicker">TARGET SERVER: <span id="fwServerName">...</span></div>
               <p id="fwBrief" class="vault-brief">...</p>
               <div class="vault-nav-row">
                 <button class="btn btn-ghost btn-xs" id="fwPrevBtn">◀ ด่านก่อนหน้า</button>
-                <span class="muted-text" id="fwIndexText">ด่าน 1 / 6</span>
+                <span class="muted-text" id="fwIndexText">ด่าน 1 / 8</span>
                 <button class="btn btn-ghost btn-xs" id="fwNextBtn">ด่านถัดไป ▶</button>
               </div>
             </div>
@@ -963,14 +966,14 @@
           <div class="panel">
             <div class="panel-header">
               <h3>📡 ภารกิจคำนวณ IP &amp; Subnet (Subnet Medic)</h3>
-              <span class="stage-chip" id="snSolvedChip">ผ่านแล้ว 0 / 6</span>
+              <span class="stage-chip" id="snSolvedChip">ผ่านแล้ว 0 / 8</span>
             </div>
             <div class="vault-mission-box">
               <div class="sector-kicker" id="snTitle">เคส 1</div>
               <p id="snBrief" class="vault-brief">...</p>
               <div class="vault-nav-row">
                 <button class="btn btn-ghost btn-xs" id="snPrevBtn">◀ เคสก่อนหน้า</button>
-                <span class="muted-text" id="snIndexText">เคส 1 / 6</span>
+                <span class="muted-text" id="snIndexText">เคส 1 / 8</span>
                 <button class="btn btn-ghost btn-xs" id="snNextBtn">เคสถัดไป ▶</button>
               </div>
             </div>
@@ -1003,7 +1006,7 @@
           <div class="screen-header">
             <div>
               <h2>📖 ห้องสมุดตำราเรียน SysAdmin (20 เล่ม ครอบคลุมครบ 50 โซน!)</h2>
-              <p class="muted-text">อ่านตำราเรียนพร้อมแผนภาพประกอบ ตารางเปรียบเทียบ และ Cheat Sheet ที่ตรงกับแต่ละด่านบนแผนที่ เพื่อนำไปพิชิตบอส + รับโบนัส <strong>+25 XP / 💰20</strong> ต่อเล่ม!</p>
+              <p class="muted-text">อ่านตำราเรียนพร้อมแผนภาพประกอบ ตารางเปรียบเทียบ และ Cheat Sheet ที่ตรงกับแต่ละด่านบนแผนที่ เพื่อนำไปพิชิตบอส + รับโบนัส <strong>+15 XP / 💰15</strong> ต่อเล่ม!</p>
             </div>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
               <span class="stage-chip" id="codexReadChip">อ่านแล้ว 0 / 20 เล่ม</span>
@@ -1037,7 +1040,7 @@
           <article class="panel codex-reader" id="codexReaderBody"></article>
 
           <div class="reader-footer-bar">
-            <button class="btn btn-neon btn-lg" id="codexMarkReadBtn">✅ ทำเครื่องหมายว่าอ่านเข้าใจแล้ว (+25 XP, 💰20)</button>
+            <button class="btn btn-neon btn-lg" id="codexMarkReadBtn">✅ ทำเครื่องหมายว่าอ่านเข้าใจแล้ว (+15 XP, 💰15)</button>
             <button class="btn btn-secondary" id="codexNextBottomBtn">อ่านบทถัดไป ▶</button>
           </div>
         </div>
@@ -1074,7 +1077,7 @@
         <div class="screen-header no-print">
           <div>
             <h2>🎓 Guild Certification Exam (สอบรับใบรับรอง SysAdmin)</h2>
-            <p class="muted-text">เงื่อนไขเข้าสอบ: <strong>ต้องผ่านเหรียญตราความสำเร็จครบทุกเหรียญก่อน</strong> • สุ่มข้อสอบ 30 ข้อจากคลัง 50 ข้อ สอบผ่าน 70% (21/30) รับเกียรติบัตรพิมพ์ PDF ได้ทันที!</p>
+            <p class="muted-text">เงื่อนไขเข้าสอบ: <strong>ต้องผ่านเหรียญตราความสำเร็จครบทุกเหรียญก่อน</strong> • สุ่มข้อสอบ 30 ข้อจากคลัง 60 ข้อ สอบผ่าน 70% (21/30) รับเกียรติบัตรพิมพ์ PDF ได้ทันที!</p>
           </div>
           <span class="stage-chip" id="examGateCountChip">🏆 เหรียญตรา 0 / 19</span>
         </div>
@@ -1571,19 +1574,30 @@
     </div>
   </div>
 
+  <!-- Teacher Student Deep-Dive Analytics Modal -->
+  <div id="studentDetailModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="studentDetailTitle">
+    <div class="avatar-modal-card student-detail-modal">
+      <div class="panel-header">
+        <h3 id="studentDetailTitle">📊 วิเคราะห์ผลการเรียนนักศึกษารายบุคคล</h3>
+        <button type="button" class="icon-btn" id="closeStudentDetailModalBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div id="studentDetailBody"></div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="cloud-config.js?v=6.0"></script>
   <script src="audio.js?v=6.0"></script>
-  <script src="data.js?v=6.5"></script>
+  <script src="data.js?v=7.0"></script>
   <script src="anime-avatars.js?v=6.0"></script>
   <script src="zones-expansion.js?v=6.0"></script>
   <script src="codex-data.js?v=6.0"></script>
   <script src="codex-expansion.js?v=6.0"></script>
-  <script src="auth.js?v=6.5"></script>
-  <script src="vbox-sim.js?v=6.5"></script>
+  <script src="auth.js?v=7.0"></script>
+  <script src="vbox-sim.js?v=7.0"></script>
   <script src="anime-sprites.js?v=6.0"></script>
-  <script src="game.js?v=6.5"></script>
+  <script src="game.js?v=7.0"></script>
 </body>
 </html>

@@ -55,18 +55,31 @@
     el.classList.add('av-framed', getAvatarTierClass(level, role));
   }
 
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function avatarHtml(val, sizeCls = 'hud-fit', tierCls = '') {
     const av = resolveAvatar(val);
     const extra = tierCls ? ` ${tierCls}` : '';
-    return `<img src="${av.src}" alt="${av.name}" class="avatar-img ${sizeCls}${extra}" />`;
+    return `<img src="${av.src}" alt="${escapeHtml(av.name)}" class="avatar-img ${sizeCls}${extra}" />`;
   }
+
+  const VALID_FONT_SCALES = ['md', 'lg', 'xl'];
 
   function loadPrefs() {
     try {
       const raw = localStorage.getItem(PREFS_KEY);
-      return raw ? { theme: 'dark', sound: true, bgm: true, ...JSON.parse(raw) } : { theme: 'dark', sound: true, bgm: true };
+      const parsed = raw ? { theme: 'dark', sound: true, bgm: true, fontScale: 'md', ...JSON.parse(raw) } : { theme: 'dark', sound: true, bgm: true, fontScale: 'md' };
+      if (!VALID_FONT_SCALES.includes(parsed.fontScale)) parsed.fontScale = 'md';
+      return parsed;
     } catch {
-      return { theme: 'dark', sound: true, bgm: true };
+      return { theme: 'dark', sound: true, bgm: true, fontScale: 'md' };
     }
   }
 
@@ -81,27 +94,39 @@
   function hydrateFromCurrentAccount() {
     currentAccount = AuthSystem.getCurrentAccount();
     if (!currentAccount) {
-      state = AuthSystem.createEmptyGameData('SysAdmin', '👨‍💻');
+      state = AuthSystem.createEmptyGameData('SysAdmin', 'avatar1');
       return false;
     }
     const base = AuthSystem.createEmptyGameData(currentAccount.fullName, currentAccount.gameData?.avatar);
-    const saved = currentAccount.gameData || {};
+    const saved = (currentAccount.gameData && typeof currentAccount.gameData === 'object') ? currentAccount.gameData : {};
+    const safeArr = (v) => (Array.isArray(v) ? v : []);
+    const safeObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     state = {
       ...base,
       ...saved,
       playerName: currentAccount.fullName,
-      inventory: { ...base.inventory, ...(saved.inventory || {}) },
-      analytics: { ...base.analytics, ...(saved.analytics || {}) },
-      solvedFirewall: saved.solvedFirewall || [],
-      solvedSubnet: saved.solvedSubnet || [],
-      readChapters: saved.readChapters || [],
-      installedVms: saved.installedVms || [],
+      xp: Math.max(0, Number(saved.xp) || 0),
+      coins: Math.max(0, Number(saved.coins ?? base.coins) || 0),
+      stageStars: safeObj(saved.stageStars),
+      completedLabs: safeArr(saved.completedLabs),
+      solvedChmod: safeArr(saved.solvedChmod),
+      solvedRaid: safeArr(saved.solvedRaid),
+      solvedFirewall: safeArr(saved.solvedFirewall),
+      solvedSubnet: safeArr(saved.solvedSubnet),
+      readChapters: safeArr(saved.readChapters),
+      installedVms: safeArr(saved.installedVms),
+      unlockedBadges: safeArr(saved.unlockedBadges),
+      inventory: { ...base.inventory, ...safeObj(saved.inventory) },
+      analytics: { ...base.analytics, ...safeObj(saved.analytics) },
       warpPassPurchased: Boolean(saved.warpPassPurchased),
-      warpedZones: Array.isArray(saved.warpedZones) ? saved.warpedZones : [],
-      blitzHighScore: saved.blitzHighScore || 0,
-      currentCorrectStreak: saved.currentCorrectStreak || 0,
-      bestCorrectStreak: saved.bestCorrectStreak || 0,
-      dailyQuests: { ...base.dailyQuests, ...(saved.dailyQuests || {}) }
+      warpedZones: safeArr(saved.warpedZones),
+      defenseHighScore: Number(saved.defenseHighScore) || 0,
+      blitzHighScore: Number(saved.blitzHighScore) || 0,
+      examBestScore: Number(saved.examBestScore) || 0,
+      examPassed: Boolean(saved.examPassed),
+      currentCorrectStreak: Number(saved.currentCorrectStreak) || 0,
+      bestCorrectStreak: Number(saved.bestCorrectStreak) || 0,
+      dailyQuests: { ...base.dailyQuests, ...safeObj(saved.dailyQuests) }
     };
     if (currentAccount.role !== 'teacher') state.freePlay = false;
     if (currentAccount.role === 'teacher') {
@@ -349,7 +374,39 @@
     if (bossClears >= 15) unlock('boss_hunter');
   }
 
-  /* ==================== THEME & SOUND ==================== */
+  /* ==================== THEME, FONT SCALE & SOUND ==================== */
+  const FONT_SCALE_META = {
+    md: { label: 'A', pct: '100%', name: 'ปกติ (100%)', nextHint: 'คลิกเพื่อขยายสำหรับโปรเจคเตอร์' },
+    lg: { label: 'A+', pct: '112%', name: 'ใหญ่ (112%)', nextHint: 'คลิกเพื่อขยายใหญ่มาก' },
+    xl: { label: 'A++', pct: '125%', name: 'ใหญ่มาก (125%)', nextHint: 'คลิกเพื่อกลับขนาดปกติ' }
+  };
+
+  function applyFontScale() {
+    const scale = VALID_FONT_SCALES.includes(prefs.fontScale) ? prefs.fontScale : 'md';
+    prefs.fontScale = scale;
+    document.documentElement.setAttribute('data-font-scale', scale);
+    const meta = FONT_SCALE_META[scale];
+    const titleStr = `ขนาดตัวอักษรโปรเจคเตอร์: ${meta.name} — ${meta.nextHint}`;
+    ['titleFontScaleBtn', 'hudFontScaleBtn'].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.textContent = meta.label;
+      btn.title = titleStr;
+      btn.setAttribute('aria-label', titleStr);
+      btn.classList.toggle('active', scale !== 'md');
+    });
+  }
+
+  function cycleFontScale() {
+    const idx = VALID_FONT_SCALES.indexOf(prefs.fontScale);
+    prefs.fontScale = VALID_FONT_SCALES[(idx + 1) % VALID_FONT_SCALES.length];
+    applyFontScale();
+    savePrefs();
+    SoundFX.click();
+    const meta = FONT_SCALE_META[prefs.fontScale];
+    showToast(`🔠 ขนาดตัวอักษร: ${meta.name}`);
+  }
+
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', prefs.theme);
     const icon = prefs.theme === 'dark' ? '☀️' : '🌙';
@@ -598,6 +655,7 @@
       showAuthError('กรุณาเข้าสู่ระบบหรือสมัครสมาชิกก่อนเข้าเล่นเกม');
       return;
     }
+    resetSimEnv();
     SoundFX.levelUp();
     const allowFreePlay = isTeacherAccount();
     state.freePlay = allowFreePlay ? ($('titleFreePlayToggle').checked || state.freePlay) : false;
@@ -632,6 +690,8 @@
     SoundFX.setBgmTrack('town');
     AuthSystem.logout();
     currentAccount = null;
+    resetSimEnv();
+    closeStudentDetailModal();
     $('studentNameInput').value = '';
     $('studentIdInput').value = '';
     $('gameShell').classList.add('hidden');
@@ -691,6 +751,7 @@
     if (screenName === 'badges') renderBadgesScreen();
     if (screenName === 'exam') renderExamGate();
     if (screenName === 'puzzles') {
+      syncPuzzleTabLabels();
       renderChmodVault();
       renderRaidChallenge();
       renderFirewallPuzzle();
@@ -916,7 +977,7 @@
         <div class="peer-av-wrap">${avatarHtml(p.avatar, 'hud-fit')}</div>
         <div class="peer-info">
           <div class="peer-name-row">
-            <strong>${p.acc.fullName}</strong>
+            <strong>${escapeHtml(p.acc.fullName)}</strong>
             ${p.isMe ? '<span class="role-badge sm">คุณ</span>' : ''}
           </div>
           <div class="peer-zone-tag" style="color:${p.zone.themeColor};">📍 ${p.zone.code}: ${p.zone.roName}</div>
@@ -1168,7 +1229,7 @@
           ${peersList.map((p) => `
             <div class="zone-peer-line">
               <span class="peer-av-1cm">${avatarHtml(p.avatar, 'hud-fit')}</span>
-              <span class="peer-chip-name">${p.acc.fullName}</span>
+              <span class="peer-chip-name">${escapeHtml(p.acc.fullName)}</span>
               <span class="peer-chip-star">⭐${p.totalStars}</span>
             </div>
           `).join('')}
@@ -1218,7 +1279,7 @@
               ${peersHere.slice(0, 8).map((p) => `
                 <div class="ro-boss-peer-item">
                   <span class="peer-av-1cm">${avatarHtml(p.avatar, 'hud-fit')}</span>
-                  <span class="ro-boss-peer-name">${p.acc.fullName}</span>
+                  <span class="ro-boss-peer-name">${escapeHtml(p.acc.fullName)}</span>
                   <span class="ro-boss-peer-star">⭐${p.totalStars}</span>
                 </div>
               `).join('')}
@@ -1276,7 +1337,7 @@
             ${shownOnPin.map((p) => `
               <div class="ro-pin-peer-row">
                 <span class="peer-av-1cm">${avatarHtml(p.avatar, 'hud-fit')}</span>
-                <span class="ro-peer-tag-name">${shortPeerName(p.acc.fullName)}</span>
+                <span class="ro-peer-tag-name">${escapeHtml(shortPeerName(p.acc.fullName))}</span>
               </div>
             `).join('')}
             ${extraOnPin > 0 ? `<div class="ro-pin-peer-more">👥 + อีก ${extraOnPin} คน (ชี้เพื่อดูทั้งหมด)</div>` : ''}
@@ -1292,7 +1353,7 @@
               ${peersHere.slice(0, 8).map((p) => `
                 <div class="pop-row">
                   <span class="peer-av-1cm">${avatarHtml(p.avatar, 'hud-fit')}</span>
-                  <span class="pop-name">${p.acc.fullName}</span>
+                  <span class="pop-name">${escapeHtml(p.acc.fullName)}</span>
                   <span class="pop-star">⭐${p.totalStars}</span>
                 </div>
               `).join('')}
@@ -1571,8 +1632,8 @@
       const renderPeerLine = (p) => `
         <div class="zone-peer-line">
           <span class="peer-av-1cm">${avatarHtml(p.avatar, 'hud-fit')}</span>
-          <span class="peer-chip-name">${p.acc.fullName}</span>
-          ${p.acc.classroom && p.acc.classroom !== '-' ? `<span class="peer-chip-class">${p.acc.classroom}</span>` : ''}
+          <span class="peer-chip-name">${escapeHtml(p.acc.fullName)}</span>
+          ${p.acc.classroom && p.acc.classroom !== '-' ? `<span class="peer-chip-class">${escapeHtml(p.acc.classroom)}</span>` : ''}
           <span class="peer-chip-star">⭐${p.totalStars}</span>
         </div>
       `;
@@ -1775,7 +1836,7 @@
       resetSel.innerHTML = `<option value="">นักศึกษาทุกคน (${students.length} คน)</option>` +
         classes.map((c) => {
           const cnt = students.filter((s) => (s.classroom || '-') === c).length;
-          return `<option value="${c}">ห้อง ${c} (${cnt} คน)</option>`;
+          return `<option value="${escapeHtml(c)}">ห้อง ${escapeHtml(c)} (${cnt} คน)</option>`;
         }).join('');
       if (classes.includes(prevVal)) resetSel.value = prevVal;
     }
@@ -2572,30 +2633,38 @@
   let cliHistory = [];
   let cliHistPtr = -1;
 
-  const simEnv = {
-    services: { nginx: 'inactive', ssh: 'active', ufw: 'active', mysql: 'active' },
-    winServices: { DNS: 'Stopped', DHCP: 'Running', NTDS: 'Running', W3SVC: 'Running' },
-    files: {
-      'secret.key': '-rwxrwxrwx',
-      'backup.sh': '-rw-r--r--',
-      'nginx.conf': '-rw-r--r--'
-    },
-    webOwner: 'root:root',
-    sudoUsers: ['root', 'admin'],
-    roguePidKilled: false,
-    firewall: ['22/tcp (SSH)', '23/tcp (Telnet - INSECURE)', '80/tcp (HTTP)'],
-    users: ['root', 'admin', 'www-data'],
-    winAdUsers: [
-      { name: 'Administrator', dept: 'IT-Core' },
-      { name: 'somchai.k', dept: 'Accounting' },
-      { name: 'student01', dept: 'Computer-IT' }
-    ],
-    winFirewallPorts: ['53', '389', '445', '3389'],
-    dockerRunning: [
-      { id: 'a8f2c91b40e1', image: 'nginx:alpine', ports: '0.0.0.0:8080->80/tcp', name: 'web-frontend' },
-      { id: '3d19e7c2b0a4', image: 'mysql:8.0', ports: '3306/tcp', name: 'db-core' }
-    ]
-  };
+  function createFreshSimEnv() {
+    return {
+      services: { nginx: 'inactive', ssh: 'active', ufw: 'active', mysql: 'active' },
+      winServices: { DNS: 'Stopped', DHCP: 'Running', NTDS: 'Running', W3SVC: 'Running' },
+      files: {
+        'secret.key': '-rwxrwxrwx',
+        'backup.sh': '-rw-r--r--',
+        'nginx.conf': '-rw-r--r--'
+      },
+      webOwner: 'root:root',
+      sudoUsers: ['root', 'admin'],
+      roguePidKilled: false,
+      firewall: ['22/tcp (SSH)', '23/tcp (Telnet - INSECURE)', '80/tcp (HTTP)'],
+      users: ['root', 'admin', 'www-data'],
+      winAdUsers: [
+        { name: 'Administrator', dept: 'IT-Core' },
+        { name: 'somchai.k', dept: 'Accounting' },
+        { name: 'student01', dept: 'Computer-IT' }
+      ],
+      winFirewallPorts: ['53', '389', '445', '3389'],
+      dockerRunning: [
+        { id: 'a8f2c91b40e1', image: 'nginx:alpine', ports: '0.0.0.0:8080->80/tcp', name: 'web-frontend' },
+        { id: '3d19e7c2b0a4', image: 'mysql:8.0', ports: '3306/tcp', name: 'db-core' }
+      ]
+    };
+  }
+
+  let simEnv = createFreshSimEnv();
+
+  function resetSimEnv() {
+    simEnv = createFreshSimEnv();
+  }
 
   function getActiveCliLab() {
     return CLI_LABS.find((l) => l.id === activeCliLabId) || CLI_LABS[0];
@@ -2687,9 +2756,11 @@
   }
 
   function octalToSym(oct) {
-    if (!/^[0-7]{3}$/.test(oct)) return null;
+    const clean = String(oct || '').trim();
+    if (!/^0?[0-7]{3}$/.test(clean)) return null;
+    const digits = clean.slice(-3);
     const map = ['---', '--x', '-w-', '-wx', 'r--', 'r-x', 'rw-', 'rwx'];
-    return '-' + map[+oct[0]] + map[+oct[1]] + map[+oct[2]];
+    return '-' + map[+digits[0]] + map[+digits[1]] + map[+digits[2]];
   }
 
   function executeCli(rawCmd) {
@@ -2760,15 +2831,22 @@ Ethernet adapter Ethernet0:
       const dom = parts[1] || 'college.ac.th';
       appendTerm(`Server:  srv-dc-01.college.local\nAddress:  192.168.10.2\n\nName:    ${dom}\nAddress:  203.150.10.25`);
     } else if (bin === 'get-service') {
-      const target = parts[1];
+      const nameIdx = parts.findIndex((p) => p.toLowerCase() === '-name');
+      const rawTarget = nameIdx !== -1 ? parts[nameIdx + 1] : parts.slice(1).find((p) => !p.startsWith('-'));
+      const target = (rawTarget || '').replace(/^["']|["']$/g, '');
       const entries = Object.entries(simEnv.winServices).filter(([k]) => !target || k.toLowerCase() === target.toLowerCase());
       if (!entries.length) appendTerm(`Get-Service : Cannot find any service with service name '${target}'.`, 'term-line-err');
       else appendTerm(`Status   Name     DisplayName\n------   ----     -----------\n${entries.map(([k, v]) => `${v.padEnd(9)}${k.padEnd(9)}Windows ${k} Server Service`).join('\n')}`);
-    } else if (bin === 'restart-service' || bin === 'start-service') {
-      const target = parts[1] || '';
+    } else if (bin === 'restart-service' || bin === 'start-service' || bin === 'stop-service') {
+      const nameIdx = parts.findIndex((p) => p.toLowerCase() === '-name');
+      const rawTarget = nameIdx !== -1 ? parts[nameIdx + 1] : parts.slice(1).find((p) => !p.startsWith('-'));
+      const target = (rawTarget || '').replace(/^["']|["']$/g, '');
       const key = Object.keys(simEnv.winServices).find((k) => k.toLowerCase() === target.toLowerCase());
-      if (!key) appendTerm(`Restart-Service : Cannot find service '${target}' (ลองใช้ DNS, DHCP, NTDS)`, 'term-line-err');
-      else {
+      if (!key) appendTerm(`${parts[0]} : Cannot find service '${target}' (ลองใช้ DNS, DHCP, NTDS, W3SVC)`, 'term-line-err');
+      else if (bin === 'stop-service') {
+        simEnv.winServices[key] = 'Stopped';
+        appendTerm(`Service '${key}' is now Stopped.`, 'term-line-muted');
+      } else {
         simEnv.winServices[key] = 'Running';
         appendTerm(`Service '${key}' is now Running.`, 'term-line-ok');
       }
@@ -2779,7 +2857,8 @@ Ethernet adapter Ethernet0:
       appendTerm(`SamAccountName   Enabled   Department\n--------------   -------   ----------\n${rows}`);
     } else if (bin === 'new-aduser') {
       const nameIdx = parts.findIndex((p) => p.toLowerCase() === '-name');
-      const rawName = nameIdx !== -1 ? (parts[nameIdx + 1] || '').replace(/^["']|["']$/g, '') : '';
+      const fallbackArg = parts.slice(1).find((p) => !p.startsWith('-')) || '';
+      const rawName = (nameIdx !== -1 ? (parts[nameIdx + 1] || '') : fallbackArg).replace(/^["']|["']$/g, '');
       if (!rawName) {
         appendTerm('Usage: New-ADUser -Name <username> (เช่น New-ADUser -Name suda.r)', 'term-line-err');
       } else {
@@ -2790,8 +2869,8 @@ Ethernet adapter Ethernet0:
       }
     } else if (bin === 'new-netfirewallrule') {
       const portIdx = parts.findIndex((p) => p.toLowerCase() === '-localport');
-      const port = portIdx !== -1 ? parts[portIdx + 1] : '';
-      const allow = /allow/i.test(cmd);
+      const port = portIdx !== -1 ? (parts[portIdx + 1] || '').replace(/^["']|["']$/g, '') : '';
+      const allow = !/\bblock\b/i.test(cmd) && (/\ballow\b/i.test(cmd) || true);
       if (!port) {
         appendTerm('Usage: New-NetFirewallRule -DisplayName HTTPS -Direction Inbound -LocalPort 443 -Protocol TCP -Action Allow', 'term-line-err');
       } else {
@@ -2806,9 +2885,10 @@ Ethernet adapter Ethernet0:
 21/11/2026 03:14:05   4625   Audit Failure     An account failed to log on (User: Administrator, SrcIP: 185.220.101.4)
 21/11/2026 03:14:08   4625   Audit Failure     An account failed to log on (User: root, SrcIP: 185.220.101.4)`, 'term-line-ok');
     } else if (bin === 'test-netconnection' || bin === 'tnc') {
-      const host = parts[1] || '192.168.10.10';
+      const compIdx = parts.findIndex((p) => p.toLowerCase() === '-computername');
+      const host = (compIdx !== -1 ? parts[compIdx + 1] : parts.slice(1).find((p) => !p.startsWith('-'))) || '192.168.10.10';
       const portIdx = parts.findIndex((p) => p.toLowerCase() === '-port');
-      const port = portIdx !== -1 ? parts[portIdx + 1] : '80';
+      const port = portIdx !== -1 ? (parts[portIdx + 1] || '80').replace(/^["']|["']$/g, '') : '80';
       appendTerm(
 `ComputerName     : ${host}
 RemoteAddress    : ${host}
@@ -2823,18 +2903,19 @@ TcpTestSucceeded : True`, 'term-line-ok');
       appendTerm(lab.os === 'windows' ? 'SRV-DC-01' : 'srv-linux-01');
     } else if (bin === 'uname') {
       appendTerm('Linux srv-linux-01 6.8.0-45-generic #45-Ubuntu SMP x86_64 GNU/Linux');
-    } else if (bin === 'ip' && (parts[1] === 'a' || parts[1] === 'addr')) {
+    } else if (bin === 'ip' && ['a', 'addr', 'address'].includes((parts[1] || '').toLowerCase())) {
       appendTerm(`1: lo: <LOOPBACK,UP> inet 127.0.0.1/8\n2: eth0: <BROADCAST,MULTICAST,UP> inet 192.168.10.10/24 scope global static eth0`);
     } else if (bin === 'ifconfig') {
       appendTerm('eth0: inet 192.168.10.10  netmask 255.255.255.0  broadcast 192.168.10.255');
     } else if (bin === 'ping') {
-      const t = parts[1] || '8.8.8.8';
+      const t = parts.slice(1).find((p) => !p.startsWith('-')) || '8.8.8.8';
       appendTerm(`PING ${t}: 64 bytes icmp_seq=1 ttl=58 time=11.4 ms\nPING ${t}: 64 bytes icmp_seq=2 ttl=58 time=10.9 ms\n0% packet loss`, 'term-line-ok');
     } else if (bin === 'systemctl') {
-      const act = parts[1];
-      const svc = parts[2];
+      const act = (parts[1] || '').toLowerCase();
+      const rawSvc = parts.slice(2).find((p) => !p.startsWith('-')) || '';
+      const svc = rawSvc.replace(/\.service$/i, '').toLowerCase();
       if (!svc || !(svc in simEnv.services)) {
-        appendTerm(`Unit ${svc || ''}.service could not be found (ลอง nginx, ssh, mysql, ufw)`, 'term-line-err');
+        appendTerm(`Unit ${rawSvc || ''}.service could not be found (ลอง nginx, ssh, mysql, ufw)`, 'term-line-err');
       } else if (act === 'status') {
         const st = simEnv.services[svc];
         appendTerm(`● ${svc}.service\n   Loaded: loaded\n   Active: ${st === 'active' ? 'active (running)' : 'inactive (dead)'}`, st === 'active' ? 'term-line-ok' : 'term-line-err');
@@ -2845,7 +2926,7 @@ TcpTestSucceeded : True`, 'term-line-ok');
         simEnv.services[svc] = 'inactive';
         appendTerm(`Service ${svc}.service stopped.`, 'term-line-muted');
       } else if (act === 'enable') {
-        if (parts.includes('--now')) simEnv.services[svc] = 'active';
+        if (parts.some((p) => p.toLowerCase() === '--now')) simEnv.services[svc] = 'active';
         appendTerm(`Created symlink for ${svc}.service.`, 'term-line-ok');
       } else {
         appendTerm(`Unknown systemctl action: ${act}`, 'term-line-err');
@@ -2856,12 +2937,23 @@ TcpTestSucceeded : True`, 'term-line-ok');
 Nov 21 15:10:03 srv-linux-01 nginx[1422]: nginx: configuration file /etc/nginx/nginx.conf test is successful
 Nov 21 15:10:03 srv-linux-01 systemd[1]: Started nginx.service.`, 'term-line-ok');
     } else if (bin === 'ss' || bin === 'netstat') {
-      appendTerm(
+      if (bin === 'netstat' && (lab.os === 'windows' || parts.some((p) => /^-ano$/i.test(p)))) {
+        appendTerm(
+`Active Connections
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:53             0.0.0.0:0              LISTENING       1428
+  TCP    0.0.0.0:389            0.0.0.0:0              LISTENING       640
+  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
+  TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING       1892`, 'term-line-ok');
+      } else {
+        appendTerm(
 `Proto  Local Address:Port   State       Process/PID
 tcp    0.0.0.0:22           LISTEN      sshd (912)
 tcp    0.0.0.0:80           LISTEN      nginx (1422)
 tcp    0.0.0.0:443          LISTEN      nginx (1422)
 tcp    127.0.0.1:3306       LISTEN      mysqld (1104)`);
+      }
     } else if (bin === 'df') {
       appendTerm(`Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        50G   19G   29G  40% /\n/dev/sdb1       200G  142G   48G  75% /var/www`);
     } else if (bin === 'du') {
@@ -2879,9 +2971,9 @@ tcp    127.0.0.1:3306       LISTEN      mysqld (1104)`);
     } else if (bin === 'chmod') {
       const mode = parts[1];
       const file = parts[2];
-      const sym = octalToSym(mode);
+      const sym = mode === '+x' ? '-rwxr-xr-x' : octalToSym(mode);
       if (!sym) appendTerm('Usage: chmod <3-digit> <file> (เช่น chmod 600 secret.key)', 'term-line-err');
-      else if (!(file in simEnv.files)) appendTerm(`chmod: cannot access '${file}': No such file`, 'term-line-err');
+      else if (!(file in simEnv.files)) appendTerm(`chmod: cannot access '${file || ''}': No such file`, 'term-line-err');
       else {
         simEnv.files[file] = sym;
         appendTerm(`Updated '${file}' -> ${sym} (${mode})`, 'term-line-ok');
@@ -2896,27 +2988,32 @@ tcp    127.0.0.1:3306       LISTEN      mysqld (1104)`);
         appendTerm(`Changed ownership of '${pathArg}' to ${ownerArg}`, 'term-line-ok');
       }
     } else if (bin === 'ufw') {
-      if (parts[1] === 'status') {
+      const sub = (parts[1] || '').toLowerCase();
+      if (sub === 'status') {
         appendTerm(`Status: active\n\nTo                           Action   From\n--                           ------   ----\n${simEnv.firewall.map((r) => r.padEnd(29) + 'ALLOW    Anywhere').join('\n')}`);
-      } else if (parts[1] === 'allow') {
+      } else if (sub === 'enable') {
+        simEnv.services.ufw = 'active';
+        appendTerm('Firewall is active and enabled on system startup.', 'term-line-ok');
+      } else if (sub === 'allow') {
         const t = (parts[2] || '').toLowerCase();
         let rule = null;
         if (t === '443' || t === '443/tcp' || t === 'https') rule = '443/tcp (HTTPS)';
         else if (t === '80' || t === '80/tcp' || t === 'http') rule = '80/tcp (HTTP)';
-        else if (/^\d+$/.test(t)) rule = `${t}/tcp`;
+        else if (/^\d+(\/(tcp|udp))?$/.test(t)) rule = t.includes('/') ? t : `${t}/tcp`;
         if (!rule) appendTerm('Usage: ufw allow <port> (เช่น ufw allow 443)', 'term-line-err');
         else {
           if (!simEnv.firewall.includes(rule)) simEnv.firewall.push(rule);
           appendTerm(`Rule added: ALLOW ${rule}`, 'term-line-ok');
         }
-      } else if (parts[1] === 'deny') {
+      } else if (sub === 'deny') {
         const t = (parts[2] || '').toLowerCase();
         if (t === '23' || t === '23/tcp' || t === 'telnet') {
           simEnv.firewall = simEnv.firewall.filter((r) => !r.startsWith('23/tcp'));
           appendTerm('Rule updated: DENY 23/tcp (Telnet blocked securely!)', 'term-line-ok');
-        } else if (/^\d+$/.test(t)) {
-          simEnv.firewall = simEnv.firewall.filter((r) => !r.startsWith(`${t}/tcp`));
-          appendTerm(`Rule added: DENY ${t}/tcp`, 'term-line-ok');
+        } else if (/^\d+(\/(tcp|udp))?$/.test(t)) {
+          const pNum = t.split('/')[0];
+          simEnv.firewall = simEnv.firewall.filter((r) => !r.startsWith(`${pNum}/tcp`));
+          appendTerm(`Rule added: DENY ${pNum}/tcp`, 'term-line-ok');
         } else {
           appendTerm('Usage: ufw deny <port> (เช่น ufw deny 23)', 'term-line-err');
         }
@@ -2924,7 +3021,13 @@ tcp    127.0.0.1:3306       LISTEN      mysqld (1104)`);
         appendTerm('ใช้คำสั่ง ufw status, ufw allow <port> หรือ ufw deny <port>', 'term-line-err');
       }
     } else if (bin === 'useradd' || bin === 'adduser') {
-      const u = parts[1];
+      const valueFlags = ['-s', '-d', '-g', '-G', '-c', '-u', '-e', '-f', '-k', '-p'];
+      const positional = [];
+      for (let i = 1; i < parts.length; i++) {
+        if (valueFlags.includes(parts[i])) { i += 1; continue; }
+        if (!parts[i].startsWith('-')) positional.push(parts[i]);
+      }
+      const u = positional[positional.length - 1];
       if (!u) appendTerm('Usage: useradd <username>', 'term-line-err');
       else if (simEnv.users.includes(u)) appendTerm(`useradd: user '${u}' already exists`, 'term-line-err');
       else {
@@ -2933,7 +3036,8 @@ tcp    127.0.0.1:3306       LISTEN      mysqld (1104)`);
       }
     } else if (bin === 'usermod') {
       const u = parts[parts.length - 1];
-      if (cmd.includes('-aG') && cmd.includes('sudo') && u && u !== 'sudo') {
+      const hasAppendGroup = /(-aG|-Ga|-a\s+-G|-G\s+\S+\s+-a)/i.test(cmd);
+      if (hasAppendGroup && /\bsudo\b/i.test(cmd) && u && u.toLowerCase() !== 'sudo' && !u.startsWith('-')) {
         if (!simEnv.users.includes(u)) simEnv.users.push(u);
         if (!simEnv.sudoUsers.includes(u)) simEnv.sudoUsers.push(u);
         appendTerm(`Added user '${u}' to supplementary group 'sudo'.`, 'term-line-ok');
@@ -2973,24 +3077,26 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
         appendTerm(`kill: (${pid || ''}) - ลองตรวจ PID ด้วย ps aux (โปรเซสมัลแวร์คือ 4099)`, 'term-line-err');
       }
     } else if (bin === 'docker') {
-      if (parts[1] === 'ps') {
+      const dSub = (parts[1] || '').toLowerCase();
+      if (dSub === 'ps') {
         const rows = simEnv.dockerRunning.map((c) => `${c.id}   ${c.image.padEnd(14)} Up 4 days   ${c.ports.padEnd(23)} ${c.name}`).join('\n');
         appendTerm(`CONTAINER ID   IMAGE          STATUS      PORTS                   NAMES\n${rows}`, 'term-line-ok');
-      } else if (parts[1] === 'run') {
+      } else if (dSub === 'run') {
         const newId = 'f9c4e12a88b0';
         if (!simEnv.dockerRunning.some((c) => c.id === newId)) {
           simEnv.dockerRunning.push({ id: newId, image: 'nginx', ports: '0.0.0.0:8080->80/tcp', name: 'web01' });
         }
         appendTerm(`${newId}d4b91a82e01c7b9f8831\nContainer started in detached mode (0.0.0.0:8080->80/tcp).`, 'term-line-ok');
-      } else if (parts[1] === 'images') {
+      } else if (dSub === 'images') {
         appendTerm(`REPOSITORY   TAG      IMAGE ID       SIZE\nnginx        alpine   4f380adfc10f   41.2MB\nmysql        8.0      91c95931e552   578MB`);
       } else {
         appendTerm('รองรับคำสั่ง: docker ps, docker ps -a, docker images, docker run -d -p 8080:80 nginx', 'term-line-muted');
       }
-    } else if (bin === 'apt') {
-      if (parts[1] === 'update') {
+    } else if (bin === 'apt' || bin === 'apt-get') {
+      const aSub = (parts[1] || '').toLowerCase();
+      if (aSub === 'update') {
         appendTerm(`Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease\nGet:2 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]\nReading package lists... Done\nAll security repositories are up to date.`, 'term-line-ok');
-      } else if (parts[1] === 'upgrade') {
+      } else if (aSub === 'upgrade') {
         appendTerm('0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.', 'term-line-ok');
       } else {
         appendTerm('รองรับคำสั่ง: apt update, apt upgrade', 'term-line-muted');
@@ -3444,6 +3550,19 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
   let vaultIdx = 0;
   let raidIdx = 0;
   let selectedRaidLevel = '5';
+
+  function syncPuzzleTabLabels() {
+    const labelMap = {
+      chmod: `🔐 CHMOD (${CHMOD_PUZZLES.length})`,
+      raid: `💾 RAID (${RAID_CHALLENGES.length})`,
+      firewall: `🧱 Firewall (${FIREWALL_PUZZLES.length})`,
+      subnet: `📡 Subnet (${SUBNET_PUZZLES.length})`
+    };
+    document.querySelectorAll('.puzzle-tab').forEach((btn) => {
+      const next = labelMap[btn.dataset.ptab];
+      if (next) btn.textContent = next;
+    });
+  }
 
   function getChmodModeString() {
     const vals = { u: 0, g: 0, o: 0 };
@@ -4479,8 +4598,8 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
             <span class="podium-frame-badge">#${rankNum}</span>
           </div>
         </div>
-        <strong>${entry.acc.fullName}</strong>
-        <span class="muted-text" style="font-size:0.76rem;">@${entry.acc.username} • ${entry.acc.classroom || '-'}</span>
+        <strong>${escapeHtml(entry.acc.fullName)}</strong>
+        <span class="muted-text" style="font-size:0.76rem;">@${escapeHtml(entry.acc.username)} • ${escapeHtml(entry.acc.classroom || '-')}</span>
         <div class="podium-score">${metricStr}</div>
         <span class="stage-chip">LV.${entry.m.rank.level} ${entry.m.rank.title}</span>
       `;
@@ -4497,8 +4616,8 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       const rowTierCls = getAvatarTierClass(entry.m.rank.level, entry.acc.role);
       tr.innerHTML = `
         <td><strong>#${idx + 1}</strong></td>
-        <td>${avatarHtml(entry.m.avatar, 'xs', rowTierCls)} <strong>${entry.acc.fullName}</strong> ${isMe ? '<span class="stage-chip">คุณ</span>' : ''}</td>
-        <td>${entry.acc.classroom || '-'}</td>
+        <td>${avatarHtml(entry.m.avatar, 'xs', rowTierCls)} <strong>${escapeHtml(entry.acc.fullName)}</strong> ${isMe ? '<span class="stage-chip">คุณ</span>' : ''}</td>
+        <td>${escapeHtml(entry.acc.classroom || '-')}</td>
         <td><strong>${entry.m.xp.toLocaleString()} XP</strong> <span class="muted-text">(LV.${entry.m.rank.level})</span></td>
         <td>⭐ ${entry.m.stars}/${maxStars}</td>
         <td>💻 ${entry.m.labs}/${maxLabs}</td>
@@ -4581,7 +4700,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     const prevSelected = filterSel.value;
     const classes = [...new Set(allStudents.map((x) => x.acc.classroom || '-'))].sort();
     filterSel.innerHTML = '<option value="">ทุกห้องเรียน</option>' +
-      classes.map((c) => `<option value="${c}">${c}</option>`).join('');
+      classes.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     if (classes.includes(prevSelected)) filterSel.value = prevSelected;
 
     // Filter rows
@@ -4598,11 +4717,11 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     if (grantSel) {
       const prevGrantVal = grantSel.value;
       const classOpt = cls
-        ? `<option value="__class__">👥 ทั้งห้อง ${cls} (${filtered.length} คน)</option>`
+        ? `<option value="__class__">👥 ทั้งห้อง ${escapeHtml(cls)} (${filtered.length} คน)</option>`
         : `<option value="__all__">👥 นักศึกษาทุกคน (${allStudents.length} คน)</option>`;
       grantSel.innerHTML = `<option value="">-- เลือกนักศึกษาที่ตอบคำถามได้ --</option>${classOpt}` +
         filtered.map(({ acc, m }) =>
-          `<option value="${acc.username}">${acc.fullName} (@${acc.username} • ${acc.classroom || '-'} • ${m.xp} XP)</option>`
+          `<option value="${escapeHtml(acc.username)}">${escapeHtml(acc.fullName)} (@${escapeHtml(acc.username)} • ${escapeHtml(acc.classroom || '-')} • ${m.xp} XP)</option>`
         ).join('');
       if ([...grantSel.options].some((o) => o.value === prevGrantVal)) grantSel.value = prevGrantVal;
     }
@@ -4620,27 +4739,37 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
           return found ? found.shortName : id;
         });
         const vboxTitle = vboxNames.length ? `ติดตั้งแล้ว: ${vboxNames.join(', ')}` : 'ยังไม่ได้ติดตั้ง VM ใน VirtualBox';
+        const safeUser = escapeHtml(acc.username);
+        const safeName = escapeHtml(acc.fullName);
+        const safeClass = escapeHtml(acc.classroom || '-');
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><code>${acc.username}</code></td>
-          <td>${avatarHtml(m.avatar, 'xs')} <strong>${acc.fullName}</strong></td>
-          <td>${acc.classroom || '-'}</td>
+          <td><code>${safeUser}</code></td>
+          <td>${avatarHtml(m.avatar, 'xs')} <strong>${safeName}</strong></td>
+          <td>${safeClass}</td>
           <td><strong>${m.xp.toLocaleString()}</strong></td>
           <td>⭐ ${m.stars}/${maxStars}</td>
           <td>💻 ${m.labs}/${maxLabs}</td>
-          <td title="${vboxTitle}">💿 ${m.vbox}/${maxVbox}</td>
+          <td title="${escapeHtml(vboxTitle)}">💿 ${m.vbox}/${maxVbox}</td>
           <td>${m.defense.toLocaleString()}</td>
           <td>${m.exam}/${EXAM_QUESTION_COUNT}</td>
           <td>${m.passed ? '<span class="role-badge">ผ่าน ✓</span>' : '<span class="muted-text">ยังไม่ผ่าน</span>'}</td>
           <td>
-            <button class="btn btn-neon btn-xs t-add-xp" data-u="${acc.username}" data-name="${acc.fullName}" title="เพิ่ม XP ให้นักศึกษาเมื่อตอบคำถามได้">➕ เพิ่ม XP</button>
-            <button class="btn btn-ghost btn-xs t-reset-xp" data-u="${acc.username}" title="รีเซ็ตค่า XP กลับเป็น 0">⚡ รีเซ็ต XP</button>
-            <button class="btn btn-ghost btn-xs t-reset-map" data-u="${acc.username}" title="รีเซ็ตการตะลุยแผนที่กลับไปเริ่ม Zone 1">🔄 รีเซ็ตแผนที่</button>
-            <button class="btn btn-ghost btn-xs t-reset-pw" data-u="${acc.username}" title="รีเซ็ตรหัสผ่านเป็น 123456">🔑 รีเซ็ตรหัส</button>
-            <button class="btn btn-ghost btn-xs t-del-u" data-u="${acc.username}" title="ลบบัญชีนี้">🗑️</button>
+            <button class="btn btn-secondary btn-xs t-view-detail" data-u="${safeUser}" title="วิเคราะห์ผลการเรียนและจุดอ่อนรายหมวดวิชา">📊 วิเคราะห์</button>
+            <button class="btn btn-neon btn-xs t-add-xp" data-u="${safeUser}" data-name="${safeName}" title="เพิ่ม XP ให้นักศึกษาเมื่อตอบคำถามได้">➕ เพิ่ม XP</button>
+            <button class="btn btn-ghost btn-xs t-reset-xp" data-u="${safeUser}" title="รีเซ็ตค่า XP กลับเป็น 0">⚡ รีเซ็ต XP</button>
+            <button class="btn btn-ghost btn-xs t-reset-map" data-u="${safeUser}" title="รีเซ็ตการตะลุยแผนที่กลับไปเริ่ม Zone 1">🔄 รีเซ็ตแผนที่</button>
+            <button class="btn btn-ghost btn-xs t-reset-pw" data-u="${safeUser}" title="รีเซ็ตรหัสผ่านเป็น 123456">🔑 รีเซ็ตรหัส</button>
+            <button class="btn btn-ghost btn-xs t-del-u" data-u="${safeUser}" title="ลบบัญชีนี้">🗑️</button>
           </td>
         `;
         tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('.t-view-detail').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openStudentDetailModal(btn.dataset.u);
+        });
       });
 
       tbody.querySelectorAll('.t-add-xp').forEach((btn) => {
@@ -4734,6 +4863,223 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       shareBox.classList.add('hidden');
     }
     updateCloudBadges();
+  }
+
+  function closeStudentDetailModal() {
+    $('studentDetailModal')?.classList.add('hidden');
+  }
+
+  function openStudentDetailModal(username) {
+    const acc = AuthSystem.getAllAccountsList().find((a) => a.username === username);
+    if (!acc) {
+      showToast('⚠️ ไม่พบข้อมูลนักศึกษาคนนี้');
+      return;
+    }
+    SoundFX.click();
+    const g = acc.gameData || {};
+    const m = getAccountMetrics(acc);
+    const frontier = getAccountFrontierInfo(acc);
+    const maxStars = ALL_STAGES_FLAT.length * 3;
+    const maxLabs = CLI_LABS.length;
+    const maxVbox = (typeof VBoxSim !== 'undefined' && Array.isArray(VBoxSim.OS_MISSIONS))
+      ? VBoxSim.OS_MISSIONS.length
+      : 5;
+    const maxCodex = typeof CODEX_VOLUMES !== 'undefined' ? CODEX_VOLUMES.length : 20;
+
+    const solvedChmod = Array.isArray(g.solvedChmod) ? g.solvedChmod.length : 0;
+    const solvedRaid = Array.isArray(g.solvedRaid) ? g.solvedRaid.length : 0;
+    const solvedFw = Array.isArray(g.solvedFirewall) ? g.solvedFirewall.length : 0;
+    const solvedSn = Array.isArray(g.solvedSubnet) ? g.solvedSubnet.length : 0;
+    const totalPuzzlesSolved = solvedChmod + solvedRaid + solvedFw + solvedSn;
+    const totalPuzzlesAll = CHMOD_PUZZLES.length + RAID_CHALLENGES.length + FIREWALL_PUZZLES.length + SUBNET_PUZZLES.length;
+
+    const readCount = Array.isArray(g.readChapters) ? g.readChapters.length : 0;
+    const badgeCount = Array.isArray(g.unlockedBadges) ? g.unlockedBadges.length : 0;
+    const bestStreak = Number(g.bestCorrectStreak) || 0;
+    const blitzHigh = Number(g.blitzHighScore) || 0;
+    const coins = Number(g.coins ?? 0);
+
+    const vboxNames = (m.vboxList || []).map((id) => {
+      const found = typeof VBoxSim !== 'undefined' && VBoxSim.OS_MISSIONS
+        ? VBoxSim.OS_MISSIONS.find((x) => x.id === id)
+        : null;
+      return found ? found.shortName : id;
+    });
+
+    const lastActiveStr = acc.lastLogin
+      ? new Date(acc.lastLogin).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
+      : '-';
+
+    // Build per-category accuracy breakdown
+    const analytics = (g.analytics && typeof g.analytics === 'object') ? g.analytics : {};
+    const catStats = Object.entries(CATEGORIES).map(([key, label]) => {
+      const st = analytics[key] || { correct: 0, total: 0 };
+      const total = Number(st.total) || 0;
+      const correct = Number(st.correct) || 0;
+      const pct = total > 0 ? Math.round((correct / total) * 100) : null;
+      return { key, label, correct, total, pct };
+    });
+
+    const practiced = catStats.filter((c) => c.total > 0);
+    const overallCorrect = practiced.reduce((s, c) => s + c.correct, 0);
+    const overallTotal = practiced.reduce((s, c) => s + c.total, 0);
+    const overallPct = overallTotal > 0 ? Math.round((overallCorrect / overallTotal) * 100) : null;
+
+    const weakTopics = practiced
+      .filter((c) => c.pct < 70)
+      .sort((a, b) => a.pct - b.pct || b.total - a.total);
+    const lowestTopics = weakTopics.length
+      ? weakTopics.slice(0, 3)
+      : [...practiced].sort((a, b) => a.pct - b.pct).slice(0, 2);
+
+    const coachingHtml = practiced.length === 0
+      ? '<div class="info-note" style="margin-bottom:0.85rem;">ℹ️ นักศึกษาคนนี้ยังไม่มีประวัติการตอบคำถามสำหรับวิเคราะห์รายหมวดวิชา</div>'
+      : (weakTopics.length > 0
+        ? `<div class="student-detail-weak">
+            <strong>🎯 หัวข้อที่ควรติวเสริมเป็นพิเศษ (${weakTopics.length} หมวดที่ต่ำกว่า 70%):</strong>
+            <div style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.4rem;">
+              ${lowestTopics.map((t) => `<span class="stage-chip">⚠️ ${escapeHtml(t.label)} (${t.pct}%)</span>`).join('')}
+            </div>
+          </div>`
+        : `<div class="debrief-box ok" style="margin-bottom:0.85rem;">
+            <strong>✅ ภาพรวมความแม่นยำดีเยี่ยม (${overallPct}% จาก ${overallTotal} ข้อ)!</strong>
+            ${lowestTopics.length ? ` หัวข้อที่ทบทวนเพิ่มได้: ${lowestTopics.map((t) => `${escapeHtml(t.label)} (${t.pct}%)`).join(', ')}` : ''}
+          </div>`);
+
+    const lastBonusHtml = g.lastXpBonus && g.lastXpBonus.amount
+      ? `<div class="info-note" style="margin-bottom:0.85rem;">🎁 <strong>โบนัส XP ล่าสุดจากครู:</strong> +${Number(g.lastXpBonus.amount).toLocaleString()} XP — ${escapeHtml(g.lastXpBonus.reason || 'ตอบคำถามในห้องเรียนได้')}</div>`
+      : '';
+
+    const catBarsHtml = catStats.map((c) => {
+      const isWeak = c.pct !== null && c.pct < 70;
+      const fillCls = c.pct === null
+        ? ''
+        : (c.pct < 60 ? 'is-weak' : (c.pct < 80 ? 'is-mid' : 'is-strong'));
+      return `
+        <div class="analytics-cat-row ${isWeak ? 'is-weak' : ''}">
+          <div class="analytics-cat-head">
+            <span>${isWeak ? '⚠️ ' : ''}${escapeHtml(c.label)}</span>
+            <strong>${c.total === 0 ? 'ยังไม่เริ่ม' : `${c.pct}% (${c.correct}/${c.total})`}</strong>
+          </div>
+          <div class="analytics-cat-bar">
+            <div class="analytics-cat-fill ${fillCls}" style="width:${c.pct || 0}%;"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const tierCls = getAvatarTierClass(m.rank.level, acc.role);
+    $('studentDetailTitle').textContent = `📊 รายงานวิเคราะห์ผลการเรียน — ${acc.fullName}`;
+    $('studentDetailBody').innerHTML = `
+      <div class="student-detail-header">
+        <div class="student-detail-identity">
+          <div class="hud-avatar av-framed ${tierCls}" style="width:52px;height:52px;flex-shrink:0;">
+            <div class="av-frame-inner">${avatarHtml(m.avatar, 'hud-fit')}</div>
+          </div>
+          <div>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <h3>${escapeHtml(acc.fullName)}</h3>
+              <span class="level-tag">LV.${m.rank.level}</span>
+              ${m.passed ? '<span class="role-badge sm">🎓 Certified</span>' : ''}
+            </div>
+            <div class="student-detail-meta">
+              <span>@${escapeHtml(acc.username)}</span>
+              <span>• ห้อง: ${escapeHtml(acc.classroom || '-')}</span>
+              <span>• ${escapeHtml(m.rank.title)}</span>
+            </div>
+            <div class="student-detail-meta">
+              <span>เข้าใช้งานล่าสุด: ${escapeHtml(lastActiveStr)}</span>
+              <span>• โซนปัจจุบัน: ${escapeHtml(frontier.zone.code)} (${escapeHtml(frontier.zone.roName)})</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <span class="save-chip">⚡ ${m.xp.toLocaleString()} XP</span>
+          <span class="save-chip">💰 ${coins.toLocaleString()}</span>
+        </div>
+      </div>
+
+      <div class="analytics-mini-grid">
+        <div class="analytics-mini-card">
+          <span>⭐ แคมเปญ &amp; โซน</span>
+          <strong>${m.stars}/${maxStars}</strong>
+          <div class="analytics-mini-sub">ผ่าน ${frontier.clearedZones}/${CAMPAIGN_ZONES.length} โซน</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>💻 CLI Labs</span>
+          <strong>${m.labs}/${maxLabs}</strong>
+          <div class="analytics-mini-sub">${Math.round((m.labs / Math.max(1, maxLabs)) * 100)}% สำเร็จ</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>🧩 พัซเซิล (4 โหมด)</span>
+          <strong>${totalPuzzlesSolved}/${totalPuzzlesAll}</strong>
+          <div class="analytics-mini-sub">CHMOD ${solvedChmod} • RAID ${solvedRaid} • FW ${solvedFw} • SN ${solvedSn}</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>💿 VirtualBox VMs</span>
+          <strong>${m.vbox}/${maxVbox}</strong>
+          <div class="analytics-mini-sub">${vboxNames.length ? escapeHtml(vboxNames.join(', ')) : 'ยังไม่ติดตั้ง'}</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>📖 คัมภีร์ Codex</span>
+          <strong>${readCount}/${maxCodex}</strong>
+          <div class="analytics-mini-sub">เหรียญตรา ${badgeCount}/${BADGES.length}</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>🎓 สอบรับรอง</span>
+          <strong>${m.exam}/${EXAM_QUESTION_COUNT}</strong>
+          <div class="analytics-mini-sub">${m.passed ? 'ผ่านเกณฑ์ ✓' : 'ยังไม่ผ่านเกณฑ์'}</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>🔥 สตรีคสูงสุด</span>
+          <strong>${bestStreak} ข้อ</strong>
+          <div class="analytics-mini-sub">ตอบถูกติดต่อกันสูงสุด</div>
+        </div>
+        <div class="analytics-mini-card">
+          <span>⚡ อาร์เคด High Score</span>
+          <strong>${m.defense.toLocaleString()}</strong>
+          <div class="analytics-mini-sub">Defense • Blitz ${blitzHigh.toLocaleString()}</div>
+        </div>
+      </div>
+
+      ${lastBonusHtml}
+      ${coachingHtml}
+
+      <div class="student-detail-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;flex-wrap:wrap;gap:0.4rem;">
+          <h4 style="margin:0;">📈 ความแม่นยำแยกตาม 10 หมวดวิชา (Skill Mastery)</h4>
+          <span class="stage-chip">${overallPct !== null ? `เฉลี่ยรวม ${overallPct}% (${overallCorrect}/${overallTotal})` : 'ยังไม่มีข้อมูลตอบคำถาม'}</span>
+        </div>
+        <div class="analytics-cat-list">${catBarsHtml}</div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:1rem;padding-top:0.75rem;">
+        <button type="button" class="btn btn-neon btn-sm" id="sdmQuickGrantXpBtn">➕ มอบ XP โบนัสให้นักศึกษาคนนี้</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="sdmCloseFooterBtn">ปิดหน้าต่าง</button>
+      </div>
+    `;
+
+    $('sdmCloseFooterBtn')?.addEventListener('click', closeStudentDetailModal);
+    $('sdmQuickGrantXpBtn')?.addEventListener('click', async () => {
+      if (blockDemoTeacherWrite()) return;
+      const raw = prompt(`✨ มอบโบนัส XP ให้ "${acc.fullName}" (@${acc.username}):\nกรอกจำนวน XP ที่ต้องการเพิ่ม`, '50');
+      if (raw === null) return;
+      const amount = Math.round(Number(raw));
+      if (!amount || amount <= 0) {
+        SoundFX.wrong();
+        showToast('⚠️ กรุณากรอกจำนวน XP เป็นตัวเลขมากกว่า 0');
+        return;
+      }
+      const res = await AuthSystem.grantStudentXp(acc.username, amount, 'ตอบคำถามในห้องเรียนได้');
+      if (res.ok) {
+        SoundFX.levelUp();
+        renderTeacherDashboard();
+        openStudentDetailModal(acc.username);
+        showToast(`✨ มอบ +${amount} XP ให้ ${acc.fullName} สำเร็จ! (รวม ${res.newXp.toLocaleString()} XP)`);
+      }
+    });
+
+    $('studentDetailModal')?.classList.remove('hidden');
   }
 
   $('teacherSearchInput').addEventListener('input', renderTeacherDashboard);
@@ -5190,14 +5536,80 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
   $('avatarModal').addEventListener('click', (e) => {
     if (e.target === $('avatarModal')) closeAvatarModal();
   });
+  $('closeStudentDetailModalBtn')?.addEventListener('click', closeStudentDetailModal);
+  $('studentDetailModal')?.addEventListener('click', (e) => {
+    if (e.target === $('studentDetailModal')) closeStudentDetailModal();
+  });
   $('hudLogoutBtn').addEventListener('click', handleLogout);
   $('titleLogoutBtn').addEventListener('click', handleLogout);
   $('titleThemeBtn').addEventListener('click', toggleTheme);
   $('hudThemeBtn').addEventListener('click', toggleTheme);
+  $('titleFontScaleBtn')?.addEventListener('click', cycleFontScale);
+  $('hudFontScaleBtn')?.addEventListener('click', cycleFontScale);
   $('titleSoundBtn').addEventListener('click', toggleSound);
   $('hudSoundBtn').addEventListener('click', toggleSound);
   $('titleBgmBtn').addEventListener('click', toggleBgm);
   $('hudBgmBtn').addEventListener('click', toggleBgm);
+
+  // Global Keyboard Shortcuts: Escape closes open modals + Battle 1-4 / A-D / Enter / Space
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if ($('studentDetailModal') && !$('studentDetailModal').classList.contains('hidden')) {
+        closeStudentDetailModal();
+        return;
+      }
+      if ($('avatarModal') && !$('avatarModal').classList.contains('hidden')) {
+        closeAvatarModal();
+        return;
+      }
+      if ($('vboxModal') && !$('vboxModal').classList.contains('hidden')) {
+        $('closeVboxModalBtn')?.click();
+        return;
+      }
+      if ($('teacherZoneLockPanel') && !$('teacherZoneLockPanel').classList.contains('hidden')) {
+        openZoneLockPanel(false);
+        return;
+      }
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const activeEl = document.activeElement;
+    const tag = activeEl?.tagName?.toUpperCase() || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activeEl?.isContentEditable) return;
+
+    const anyModalOpen = ['studentDetailModal', 'avatarModal', 'vboxModal'].some(
+      (id) => $(id) && !$(id).classList.contains('hidden')
+    );
+    if (anyModalOpen) return;
+
+    const inBattle = Boolean(
+      battle &&
+      $('gameShell') && !$('gameShell').classList.contains('hidden') &&
+      $('screen-battle')?.classList.contains('active') &&
+      $('battleConsole') && !$('battleConsole').classList.contains('hidden') &&
+      $('battleOutcomeCard')?.classList.contains('hidden')
+    );
+    if (!inBattle) return;
+
+    if (!battle.answered) {
+      const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+      const pickIdx = keyMap[e.key.toLowerCase()];
+      if (pickIdx !== undefined) {
+        const btn = $('battleOptions')?.querySelector(`.option-btn[data-idx="${pickIdx}"]`);
+        if (btn && !btn.disabled) {
+          e.preventDefault();
+          btn.click();
+        }
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      const nextBtn = $('battleNextBtn');
+      if (nextBtn && !nextBtn.classList.contains('hidden') && !nextBtn.disabled) {
+        e.preventDefault();
+        nextBtn.click();
+      }
+    }
+  });
 
   $('mapFreePlayToggle').addEventListener('change', (e) => {
     if (!isTeacherAccount()) {
@@ -5241,6 +5653,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
         state.mapResetAt = nowIso;
       }
       ensureTodayQuests();
+      resetSimEnv();
       saveState();
       renderHud();
       renderWorldMap();
@@ -5253,6 +5666,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
   // Boot
   (async () => {
     applyTheme();
+    applyFontScale();
     applySound();
     applyBgm();
     SoundFX.setBgmTrack('town');
@@ -5268,6 +5682,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       });
     }
     initCliWelcome();
+    syncPuzzleTabLabels();
     renderChmodVault();
     renderRaidVisual('5', 0);
     VBoxSim.bindEvents();

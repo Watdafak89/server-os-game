@@ -104,8 +104,8 @@ const BADGES = [
   { id: 'cli_god', emoji: '🚀', name: 'ปรมาจารย์ CLI ครบสูตร', desc: 'ผ่านแล็บ Linux & Windows ครบทั้ง 30 แล็บ' },
   { id: 'port_defender', emoji: '⚡', name: 'แนวป้องกันแพ็กเก็ต', desc: 'ทำคะแนน Packet Defense ถึง 1,500' },
   { id: 'blitz_flash', emoji: '🔥', name: 'สายฟ้าแลบ Server OS', desc: 'ทำคะแนน Lightning Blitz ถึง 1,200' },
-  { id: 'firewall_ace', emoji: '🧱', name: 'สถาปนิก Firewall', desc: 'ผ่านภารกิจ Firewall Rule Master ครบ 6 ด่าน' },
-  { id: 'subnet_guru', emoji: '📡', name: 'เซียนคำนวณ IP & Subnet', desc: 'ผ่านภารกิจ IP & Subnet Medic ครบ 6 ด่าน' },
+  { id: 'firewall_ace', emoji: '🧱', name: 'สถาปนิก Firewall', desc: 'ผ่านภารกิจ Firewall Rule Master ครบ 8 ด่าน' },
+  { id: 'subnet_guru', emoji: '📡', name: 'เซียนคำนวณ IP & Subnet', desc: 'ผ่านภารกิจ IP & Subnet Medic ครบ 8 ด่าน' },
   { id: 'puzzle_master', emoji: '🧩', name: 'ยอดนักไขปริศนา', desc: 'ผ่านทั้ง CHMOD และ RAID อย่างน้อย 4 ด่าน' },
   { id: 'vbox_master', emoji: '💿', name: 'ปรมาจารย์ VirtualBox', desc: 'จำลองติดตั้ง OS บน VirtualBox ครบทั้ง 5 ระบบ' },
   { id: 'certified', emoji: '🎓', name: 'Certified SysAdmin', desc: 'สอบผ่าน Guild Exam ตั้งแต่ 70% ขึ้นไป' },
@@ -118,7 +118,7 @@ const BADGES = [
   { id: 'boss_hunter', emoji: '🐉', name: 'นักล่าบอส MVP ระดับตำนาน', desc: 'พิชิต MVP Boss บนแผนที่โลกครบอย่างน้อย 15 โซน', special: true }
 ];
 
-/* ==================== 6 CAMPAIGN ZONES (18 STAGES = 42 QUESTIONS) ==================== */
+/* ==================== 8 CAMPAIGN ZONES (24 STAGES = 57 QUESTIONS) ==================== */
 const CAMPAIGN_ZONES = [
   {
     id: 'z1',
@@ -555,7 +555,7 @@ const CAMPAIGN_ZONES = [
         questions: [
           {
             context: 'หลังแก้ไขไฟล์ตั้งค่า /etc/nginx/nginx.conf คุณต้องการสั่งให้บริการ nginx โหลดค่าใหม่และเปิดทำงานอัตโนมัติทุกครั้งที่บูตเครื่อง',
-            q: 'คำสั่งใดใช้ตรวจสอบสถานะและสั่งรีสตาร์ทบริการบน systemd?',
+            q: 'คำสั่งใดใช้สั่งรีสตาร์ทบริการและตั้งให้เริ่มทำงานอัตโนมัติเมื่อบูตเครื่องบน systemd?',
             options: [
               'systemctl restart nginx และ systemctl enable nginx',
               'ipconfig /flushdns nginx',
@@ -1225,7 +1225,7 @@ const CAMPAIGN_ZONES = [
   }
 ];
 
-/* ==================== 14 INTERACTIVE CLI LABS (10 LINUX + 4 WINDOWS POWERSHELL) ==================== */
+/* ==================== 30 INTERACTIVE CLI LABS (20 LINUX + 10 WINDOWS POWERSHELL) ==================== */
 const CLI_LABS = [
   {
     id: 'lab1',
@@ -1237,7 +1237,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบบัญชีผู้ใช้ปัจจุบันหรือข้อมูล Kernel ของเครื่องด้วย `whoami` หรือ `uname -a`',
     hint: 'พิมพ์: whoami หรือ uname -a',
     quickCmds: ['whoami', 'uname -a', 'hostname', 'help'],
-    check: (cmd) => /^(whoami|uname(\s+-[a-z]+)?|hostname)$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?(whoami|uname(\s+-[a-z]+)?|hostname)$/.test(cmd.trim())
   },
   {
     id: 'lab2',
@@ -1249,7 +1249,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบการ์ดเครือข่ายและ Static IP บน Linux Server ด้วย `ip a` (หรือ `ip addr`)',
     hint: 'พิมพ์: ip a',
     quickCmds: ['ip a', 'ip addr', 'ping 8.8.8.8'],
-    check: (cmd) => /^(ip\s+a(ddr)?|ifconfig)$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?(ip\s+a(ddr(ess)?)?(\s+show)?|ifconfig(\s+-a)?)$/.test(cmd.trim())
   },
   {
     id: 'lab3',
@@ -1261,7 +1261,7 @@ const CLI_LABS = [
     goal: 'บริการ nginx หยุดทำงานอยู่ ให้สั่งเริ่มบริการด้วย `systemctl start nginx`',
     hint: 'เช็กก่อนด้วย systemctl status nginx แล้วพิมพ์: systemctl start nginx',
     quickCmds: ['systemctl status nginx', 'systemctl start nginx', 'systemctl enable nginx'],
-    check: (cmd, s) => s.services.nginx === 'active'
+    check: (cmd, s) => Boolean(s && s.services && s.services.nginx === 'active')
   },
   {
     id: 'lab4',
@@ -1273,7 +1273,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบพอร์ต TCP/UDP ที่กำลังเปิด Listening พร้อมชื่อโปรเซสด้วย `ss -tulnp`',
     hint: 'พิมพ์: ss -tulnp (หรือ netstat -tulnp)',
     quickCmds: ['ss -tulnp', 'netstat -tulnp'],
-    check: (cmd) => /^(ss|netstat)\s+-[a-z]*t[a-z]*$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?(ss|netstat)\s+(?:-[a-z]+\s+)*-[a-z]*t[a-z]*(?:\s+-[a-z]+)*$/.test(cmd.trim())
   },
   {
     id: 'lab5',
@@ -1285,7 +1285,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบพื้นที่ว่างของดิสก์ทุกพาร์ติชันแบบอ่านหน่วย GB ได้ง่ายด้วย `df -h`',
     hint: 'พิมพ์: df -h',
     quickCmds: ['df -h', 'du -sh /var/*', 'free -h'],
-    check: (cmd) => /^df\s+-h$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?df\s+-[a-zA-Z]*h[a-zA-Z]*(\s+\S+)?$/.test(cmd.trim())
   },
   {
     id: 'lab6',
@@ -1297,7 +1297,7 @@ const CLI_LABS = [
     goal: 'ไฟล์ `secret.key` มีสิทธิ์ 777 อันตราย! เปลี่ยนสิทธิ์เป็น 600 ด้วย `chmod 600 secret.key`',
     hint: 'พิมพ์: chmod 600 secret.key',
     quickCmds: ['ls -l', 'chmod 600 secret.key'],
-    check: (cmd, s) => s.files['secret.key'] === '-rw-------'
+    check: (cmd, s) => Boolean(s && s.files && s.files['secret.key'] === '-rw-------')
   },
   {
     id: 'lab7',
@@ -1309,7 +1309,7 @@ const CLI_LABS = [
     goal: 'เปลี่ยนสิทธิ์ไฟล์ `backup.sh` ให้รันได้ (-rwxr-xr-x) ด้วย `chmod 755 backup.sh`',
     hint: 'พิมพ์: chmod 755 backup.sh',
     quickCmds: ['ls -l', 'chmod 755 backup.sh'],
-    check: (cmd, s) => s.files['backup.sh'] === '-rwxr-xr-x'
+    check: (cmd, s) => Boolean(s && s.files && s.files['backup.sh'] === '-rwxr-xr-x')
   },
   {
     id: 'lab8',
@@ -1321,7 +1321,7 @@ const CLI_LABS = [
     goal: 'อนุญาตพอร์ต 443 (HTTPS) ผ่าน UFW Firewall ด้วย `ufw allow 443` หรือ `ufw allow https`',
     hint: 'พิมพ์: ufw allow 443',
     quickCmds: ['ufw status', 'ufw allow 443', 'ufw allow 80'],
-    check: (cmd, s) => s.firewall.includes('443/tcp (HTTPS)')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.firewall) && s.firewall.includes('443/tcp (HTTPS)'))
   },
   {
     id: 'lab9',
@@ -1333,7 +1333,7 @@ const CLI_LABS = [
     goal: 'สร้างบัญชีผู้ใช้ชื่อ `student01` บนเครื่องแม่ข่ายด้วย `useradd student01`',
     hint: 'พิมพ์: useradd student01',
     quickCmds: ['useradd student01', 'id student01', 'cat /etc/passwd'],
-    check: (cmd, s) => s.users.includes('student01')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.users) && s.users.includes('student01'))
   },
   {
     id: 'lab10',
@@ -1345,7 +1345,7 @@ const CLI_LABS = [
     goal: 'ใช้คำสั่ง `journalctl -u nginx` เพื่อตรวจสอบประวัติการทำงานและ Error Log ของบริการ nginx',
     hint: 'พิมพ์: journalctl -u nginx',
     quickCmds: ['journalctl -u nginx', 'ls /var/log'],
-    check: (cmd) => /^journalctl\s+-u\s+nginx$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?journalctl\b.*-[a-z]*u\s+nginx(?:\.service)?(?:\s+.*)?$/.test(cmd.trim())
   },
   {
     id: 'lab11',
@@ -1369,7 +1369,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] บริการ DNS หยุดทำงานอยู่ ให้รีสตาร์ทด้วยคำสั่ง `Restart-Service DNS`',
     hint: 'ดูสถานะด้วย Get-Service DNS แล้วพิมพ์: Restart-Service DNS',
     quickCmds: ['Get-Service DNS', 'Restart-Service DNS'],
-    check: (cmd, s) => s.winServices.DNS === 'Running'
+    check: (cmd, s) => Boolean(s && s.winServices && s.winServices.DNS === 'Running')
   },
   {
     id: 'lab13',
@@ -1393,7 +1393,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] ทดสอบว่าเซิร์ฟเวอร์ 192.168.10.10 เปิดพอร์ต 443 หรือไม่ด้วย `Test-NetConnection 192.168.10.10 -Port 443`',
     hint: 'พิมพ์: Test-NetConnection 192.168.10.10 -Port 443',
     quickCmds: ['Test-NetConnection 192.168.10.10 -Port 443', 'netstat -ano'],
-    check: (cmd) => /^(test-netconnection|tnc)\s+\S+\s+-port\s+443$/i.test(cmd.trim())
+    check: (cmd) => /^(test-netconnection|tnc)\s+(?:-computername\s+)?\S+\s+-port\s+443$/i.test(cmd.trim())
   },
   {
     id: 'lab15',
@@ -1405,7 +1405,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบรายการ Docker Containers ที่กำลังทำงานอยู่บนเครื่องแม่ข่ายด้วย `docker ps` (หรือ `docker ps -a`)',
     hint: 'พิมพ์: docker ps',
     quickCmds: ['docker ps', 'docker ps -a', 'docker images'],
-    check: (cmd) => /^docker\s+ps(\s+-a)?$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?docker\s+(?:ps(\s+(-a|--all))?|container\s+ls(\s+(-a|--all))?)$/.test(cmd.trim())
   },
   {
     id: 'lab16',
@@ -1417,7 +1417,7 @@ const CLI_LABS = [
     goal: 'ตรวจสอบขนาดของโฟลเดอร์ย่อยภายใน `/var/*` เพื่อหาว่าโฟลเดอร์ใดกินพื้นที่ดิสก์มากที่สุดด้วย `du -sh /var/*`',
     hint: 'พิมพ์: du -sh /var/*',
     quickCmds: ['du -sh /var/*', 'df -h'],
-    check: (cmd) => /^du\s+-sh\s+\/var(\/\*)?$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?du\s+(?:-(?:sh|hs)|-s\s+-h|-h\s+-s)\s+\/var\/?\*?$/.test(cmd.trim())
   },
   {
     id: 'lab17',
@@ -1429,7 +1429,7 @@ const CLI_LABS = [
     goal: 'ดึงรายการอัปเดตแพ็กเกจความปลอดภัยล่าสุดด้วย `apt update` หรือตรวจตารางงานอัตโนมัติด้วย `crontab -l`',
     hint: 'พิมพ์: apt update หรือ crontab -l',
     quickCmds: ['apt update', 'crontab -l', 'tail -f /var/log/nginx/error.log'],
-    check: (cmd) => /^(apt\s+update|crontab\s+-l|tail\s+-f\s+\S+)$/.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?(apt(?:-get)?\s+update(\s+&&\s+(?:sudo\s+)?apt(?:-get)?\s+upgrade(?:\s+-y)?)?|crontab\s+-l|tail\s+-f\s+\S+)$/.test(cmd.trim())
   },
   {
     id: 'lab18',
@@ -1441,7 +1441,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] ตรวจสอบรายชื่อบัญชีผู้ใช้ทั้งหมดใน Active Directory ด้วย `Get-ADUser -Filter *`',
     hint: 'พิมพ์: Get-ADUser -Filter *',
     quickCmds: ['Get-ADUser -Filter *', 'Get-Service NTDS'],
-    check: (cmd) => /^get-aduser\s+-filter\s+\*$/i.test(cmd.trim())
+    check: (cmd) => /^get-aduser\s+-filter\s+["']?\*["']?$/i.test(cmd.trim())
   },
   {
     id: 'lab19',
@@ -1453,7 +1453,7 @@ const CLI_LABS = [
     goal: 'โฟลเดอร์ `/var/www/html` ยังเป็นของ root ให้เปลี่ยนเจ้าของและกลุ่มเป็น `www-data:www-data` ด้วย `chown -R www-data:www-data /var/www/html`',
     hint: 'พิมพ์: chown -R www-data:www-data /var/www/html',
     quickCmds: ['chown -R www-data:www-data /var/www/html', 'ls -l'],
-    check: (cmd, s) => s.webOwner === 'www-data:www-data'
+    check: (cmd, s) => Boolean(s && s.webOwner === 'www-data:www-data')
   },
   {
     id: 'lab20',
@@ -1465,7 +1465,7 @@ const CLI_LABS = [
     goal: 'เพิ่มบัญชี `student01` เข้ากลุ่ม `sudo` โดยไม่ลบกลุ่มเดิม ด้วยคำสั่ง `usermod -aG sudo student01`',
     hint: 'พิมพ์: usermod -aG sudo student01',
     quickCmds: ['usermod -aG sudo student01', 'id student01'],
-    check: (cmd, s) => s.sudoUsers.includes('student01')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.sudoUsers) && s.sudoUsers.includes('student01'))
   },
   {
     id: 'lab21',
@@ -1477,7 +1477,7 @@ const CLI_LABS = [
     goal: 'ค้นหาประวัติการสุ่มรหัสผ่าน SSH ที่ล้มเหลว (`Failed`) ใน `/var/log/auth.log` ด้วย `grep Failed /var/log/auth.log`',
     hint: 'พิมพ์: grep Failed /var/log/auth.log',
     quickCmds: ['grep Failed /var/log/auth.log', 'tail -f /var/log/auth.log'],
-    check: (cmd) => /^grep\s+(-i\s+)?["']?failed["']?\s+\/var\/log\/auth\.log$/i.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?grep\s+(?:-[a-z]+\s+)*["']?failed(?:\s+password)?["']?\s+\/var\/log\/auth\.log$/i.test(cmd.trim())
   },
   {
     id: 'lab22',
@@ -1489,7 +1489,7 @@ const CLI_LABS = [
     goal: 'สำรองและบีบอัดโฟลเดอร์ `/var/www/html` เป็นไฟล์ `backup.tar.gz` ด้วย `tar -czvf backup.tar.gz /var/www/html`',
     hint: 'พิมพ์: tar -czvf backup.tar.gz /var/www/html',
     quickCmds: ['tar -czvf backup.tar.gz /var/www/html', 'ls -l'],
-    check: (cmd) => /^tar\s+-[a-z]*c[a-z]*z[a-z]*f\s+\S+\.tar\.gz\s+\/var\/www\/html$/i.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?tar\s+-?(?=[a-z]*c)(?=[a-z]*z)[a-z]*f\s+\S+\.(?:tar\.gz|tgz)\s+\/var\/www\/html\/?$/i.test(cmd.trim())
   },
   {
     id: 'lab23',
@@ -1501,7 +1501,7 @@ const CLI_LABS = [
     goal: 'ตรวจพบโปรเซส `miner_bot` (PID 4099) กิน CPU เต็ม! ตรวจด้วย `ps aux` แล้วสั่งปิดทันทีด้วย `kill -9 4099`',
     hint: 'ดูรายการด้วย ps aux แล้วพิมพ์: kill -9 4099',
     quickCmds: ['ps aux', 'kill -9 4099', 'uptime'],
-    check: (cmd, s) => s.roguePidKilled === true
+    check: (cmd, s) => Boolean(s && s.roguePidKilled === true)
   },
   {
     id: 'lab24',
@@ -1513,7 +1513,7 @@ const CLI_LABS = [
     goal: 'เปิด Container เว็บ Nginx แบบเบื้องหลังและแมปพอร์ต 8080→80 ด้วย `docker run -d -p 8080:80 nginx`',
     hint: 'พิมพ์: docker run -d -p 8080:80 nginx',
     quickCmds: ['docker run -d -p 8080:80 nginx', 'docker ps'],
-    check: (cmd) => /^docker\s+run\s+.*-d.*-p\s+8080:80.*nginx/i.test(cmd.trim())
+    check: (cmd) => /^(?:sudo\s+)?docker\s+run\b(?=.*\s(?:-d|--detach)\b)(?=.*\s(?:-p|--publish)\s+8080:80\b).*\bnginx(?::\S+)?$/i.test(cmd.trim())
   },
   {
     id: 'lab25',
@@ -1525,7 +1525,7 @@ const CLI_LABS = [
     goal: 'พบพอร์ต Telnet (23) ที่ไม่เข้ารหัสเปิดทิ้งไว้! สั่งบล็อกพอร์ต 23 บน Firewall ทันทีด้วย `ufw deny 23`',
     hint: 'เช็กสถานะด้วย ufw status แล้วพิมพ์: ufw deny 23',
     quickCmds: ['ufw status', 'ufw deny 23'],
-    check: (cmd, s) => !s.firewall.includes('23/tcp (Telnet - INSECURE)')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.firewall) && !s.firewall.includes('23/tcp (Telnet - INSECURE)'))
   },
   {
     id: 'lab26',
@@ -1537,7 +1537,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] สร้างบัญชีผู้ใช้ใหม่ชื่อ `suda.r` ใน Active Directory ด้วย `New-ADUser -Name suda.r`',
     hint: 'พิมพ์: New-ADUser -Name suda.r',
     quickCmds: ['New-ADUser -Name suda.r', 'Get-ADUser -Filter *'],
-    check: (cmd, s) => s.winAdUsers.some((u) => u.name.toLowerCase() === 'suda.r')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.winAdUsers) && s.winAdUsers.some((u) => u.name.toLowerCase() === 'suda.r'))
   },
   {
     id: 'lab27',
@@ -1549,7 +1549,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] ตรวจสอบพอร์ตที่เปิดรอรับการเชื่อมต่อทั้งหมดพร้อมหมายเลข PID ด้วย `netstat -ano`',
     hint: 'พิมพ์: netstat -ano',
     quickCmds: ['netstat -ano', 'ipconfig /all'],
-    check: (cmd) => /^netstat\s+-ano$/i.test(cmd.trim())
+    check: (cmd) => /^netstat\s+(?:-(?=[a-z]*a)(?=[a-z]*n)(?=[a-z]*o)[ano]{3}|-a\s+-n\s+-o)$/i.test(cmd.trim())
   },
   {
     id: 'lab28',
@@ -1573,7 +1573,7 @@ const CLI_LABS = [
     goal: '[Windows PowerShell] สร้างกฎ Firewall อนุญาตพอร์ต TCP 443 ขาเข้าด้วย `New-NetFirewallRule -DisplayName HTTPS -Direction Inbound -LocalPort 443 -Protocol TCP -Action Allow`',
     hint: 'คลิกปุ่มคำสั่งช่วยจำด้านล่าง หรือพิมพ์ New-NetFirewallRule ... -LocalPort 443 ... -Action Allow',
     quickCmds: ['New-NetFirewallRule -DisplayName HTTPS -Direction Inbound -LocalPort 443 -Protocol TCP -Action Allow'],
-    check: (cmd, s) => s.winFirewallPorts.includes('443')
+    check: (cmd, s) => Boolean(s && Array.isArray(s.winFirewallPorts) && s.winFirewallPorts.includes('443'))
   },
   {
     id: 'lab30',
@@ -1751,7 +1751,7 @@ const RAID_CHALLENGES = [
   }
 ];
 
-/* ==================== 8 COMPREHENSIVE CODEX CHAPTERS ==================== */
+/* ==================== 10 COMPREHENSIVE CODEX CHAPTERS ==================== */
 const CODEX_CHAPTERS = [
   {
     title: 'บทที่ 1: พื้นฐาน Server OS & สถาปัตยกรรม',
@@ -1842,7 +1842,7 @@ const CODEX_CHAPTERS = [
   }
 ];
 
-/* ==================== 6 FIREWALL RULE MASTER PUZZLES ==================== */
+/* ==================== 8 FIREWALL RULE MASTER PUZZLES ==================== */
 const FIREWALL_PUZZLES = [
   {
     id: 'fw1',
@@ -1939,22 +1939,54 @@ const FIREWALL_PUZZLES = [
     rewardXp: 80,
     rewardCoins: 70,
     explain: 'Bastion / Jump Host ยึดหลัก Attack Surface น้อยที่สุด จึงเปิดเฉพาะพอร์ต 22 (SSH + Key Auth) เพียงพอร์ตเดียวเท่านั้น!'
+  },
+  {
+    id: 'fw7',
+    serverName: 'SRV-PROXY-01 (Nginx Reverse Proxy & Docker)',
+    brief: 'เครื่อง Linux Reverse Proxy ด้านหน้าแอปพลิเคชันภายใน บังคับเข้ารหัสทั้งหมด! ต้องเปิดเฉพาะ SSH สำหรับแอดมิน และ HTTPS (443) เท่านั้น ปิด HTTP (80), Telnet, SMB และ PostgreSQL ออกสู่ภายนอกทั้งหมด',
+    ports: [
+      { port: '22', label: 'SSH (Admin)', shouldAllow: true },
+      { port: '80', label: 'HTTP (Unencrypted — บังคับปิด)', shouldAllow: false },
+      { port: '443', label: 'HTTPS (Reverse Proxy TLS)', shouldAllow: true },
+      { port: '23', label: 'Telnet (Insecure)', shouldAllow: false },
+      { port: '445', label: 'SMB (Windows Share)', shouldAllow: false },
+      { port: '5432', label: 'PostgreSQL Database', shouldAllow: false }
+    ],
+    rewardXp: 80,
+    rewardCoins: 75,
+    explain: 'Reverse Proxy ที่บังคับ HTTPS-Only เปิดเฉพาะ 443 (HTTPS) และ 22 (SSH) ส่วนฐานข้อมูล PostgreSQL (5432), SMB (445), HTTP (80) และ Telnet (23) ต้อง DENY ทั้งหมด!'
+  },
+  {
+    id: 'fw8',
+    serverName: 'SRV-INFRA-CORE (DNS, DHCP & NTP Server)',
+    brief: 'เซิร์ฟเวอร์โครงสร้างพื้นฐานบน Linux ทำหน้าที่แปลงชื่อ DNS, แจกไอพี DHCP และเทียบเวลา NTP พร้อมให้แอดมินเข้าจัดการผ่าน SSH — บล็อกพอร์ต FTP และ RDP ทั้งหมด!',
+    ports: [
+      { port: '22', label: 'SSH (Linux Admin)', shouldAllow: true },
+      { port: '53', label: 'DNS (Name Resolution)', shouldAllow: true },
+      { port: '67', label: 'DHCP (IP Assignment)', shouldAllow: true },
+      { port: '123', label: 'NTP (Time Sync)', shouldAllow: true },
+      { port: '21', label: 'FTP (Insecure)', shouldAllow: false },
+      { port: '3389', label: 'RDP (Windows Remote)', shouldAllow: false }
+    ],
+    rewardXp: 85,
+    rewardCoins: 80,
+    explain: 'Infrastructure Core Server บน Linux ต้องเปิด 53 (DNS), 67 (DHCP), 123 (NTP) และ 22 (SSH) โดยปิด FTP (21) และ RDP (3389) ที่ไม่จำเป็นและเสี่ยงสูง'
   }
 ];
 
-/* ==================== 6 IP & SUBNET MEDIC PUZZLES ==================== */
+/* ==================== 8 IP & SUBNET MEDIC PUZZLES ==================== */
 const SUBNET_PUZZLES = [
   {
     id: 'sn1',
     title: 'เคส 1: หาจำนวน IP ใช้งานได้จริงของ Subnet /24',
     brief: 'ห้องแล็บได้รับวงเครือข่าย 192.168.50.0/24 (Subnet Mask 255.255.255.0) — ช่วง IP ที่กำหนดให้เครื่องใช้งานได้จริง (Usable Hosts) คือข้อใด?',
     options: [
-      '192.168.50.1 ถึง 192.168.50.254 (254 เครื่อง)',
       '192.168.50.0 ถึง 192.168.50.255 (256 เครื่อง)',
+      '192.168.50.1 ถึง 192.168.50.254 (254 เครื่อง)',
       '192.168.50.1 ถึง 192.168.50.126 (126 เครื่อง)',
       '192.168.50.1 ถึง 192.168.50.62 (62 เครื่อง)'
     ],
-    answer: 0,
+    answer: 1,
     rewardXp: 55,
     rewardCoins: 45,
     explain: 'สูตร Usable Hosts = 2^(32-24) - 2 = 2^8 - 2 = 254 เครื่อง (หัก .0 Network ID และ .255 Broadcast Address)'
@@ -1964,12 +1996,12 @@ const SUBNET_PUZZLES = [
     title: 'เคส 2: แบ่งครึ่งวงเครือข่ายด้วย Subnet /25',
     brief: 'ฝ่ายไอทีแบ่งวง 192.168.10.0/24 ออกเป็น 2 วงย่อยด้วย /25 (Mask 255.255.255.128) วงแรกคือ 192.168.10.0/25 — Broadcast Address ของวงแรกคือ IP ใด?',
     options: [
-      '192.168.10.127',
       '192.168.10.128',
       '192.168.10.255',
+      '192.168.10.127',
       '192.168.10.63'
     ],
-    answer: 0,
+    answer: 2,
     rewardXp: 65,
     rewardCoins: 55,
     explain: 'วง /25 มีขนาดบล็อกละ 128 IP: วงแรกคือ .0–.127 (Network=.0, Usable=.1–.126, Broadcast=.127) ส่วนวงที่สองเริ่มที่ .128–.255'
@@ -1994,12 +2026,12 @@ const SUBNET_PUZZLES = [
     title: 'เคส 4: คัดแยก Private IP (RFC 1918)',
     brief: 'ข้อใดต่อไปนี้เป็น "Private IP Address" ที่ใช้ภายในองค์กรได้ฟรีทั้งหมด (ไม่ชนกับ Public IP บนอินเทอร์เน็ต)?',
     options: [
-      '10.0.0.5, 172.16.20.10, 192.168.1.100',
       '8.8.8.8, 1.1.1.1, 203.150.10.25',
       '169.254.12.5, 127.0.0.1, 224.0.0.1',
-      '172.64.10.1, 192.169.1.1, 11.0.0.1'
+      '172.64.10.1, 192.169.1.1, 11.0.0.1',
+      '10.0.0.5, 172.16.20.10, 192.168.1.100'
     ],
-    answer: 0,
+    answer: 3,
     rewardXp: 60,
     rewardCoins: 50,
     explain: 'ช่วง Private IP (RFC 1918) คือ: Class A (10.0.0.0/8), Class B (172.16.0.0 – 172.31.255.255), และ Class C (192.168.0.0/16)'
@@ -2009,12 +2041,12 @@ const SUBNET_PUZZLES = [
     title: 'เคส 5: วินิจฉัย IP พิเศษ (127.0.0.1 & 169.254.x.x)',
     brief: 'เครื่องลูกข่ายแสดง IP 169.254.88.14 ขณะที่แอดมินลอง ping 127.0.0.1 บนเครื่องแม่ข่าย — IP ทั้งสองชุดนี้หมายถึงอะไรตามลำดับ?',
     options: [
-      'APIPA (ขอรับ IP จาก DHCP ไม่สำเร็จ) และ Loopback (ทดสอบการ์ดแลน/TCP-IP ของเครื่องตัวเอง)',
       'Public IP ของ Google และ IP ของ Gateway',
+      'APIPA (ขอรับ IP จาก DHCP ไม่สำเร็จ) และ Loopback (ทดสอบการ์ดแลน/TCP-IP ของเครื่องตัวเอง)',
       'Broadcast IP และ DNS Server',
       'IPv6 และ MAC Address'
     ],
-    answer: 0,
+    answer: 1,
     rewardXp: 65,
     rewardCoins: 55,
     explain: '169.254.0.0/16 คือ APIPA ที่ OS กำหนดเองเมื่อติดต่อ DHCP Server ไม่ได้ ส่วน 127.0.0.1 (localhost) คือ Loopback สำหรับทดสอบระบบเครือข่ายภายในเครื่องเอง'
@@ -2033,10 +2065,40 @@ const SUBNET_PUZZLES = [
     rewardXp: 70,
     rewardCoins: 60,
     explain: 'สูตร Usable Hosts ของ /30 = 2^(32-30) - 2 = 2^2 - 2 = 2 หมายเลขพอดีสำหรับ Router ฝั่งซ้ายและฝั่งขวา ไม่เปลือง IP!'
+  },
+  {
+    id: 'sn7',
+    title: 'เคส 7: แบ่ง Subnet /26 สำหรับห้องแล็บ 4 ห้อง',
+    brief: 'วิทยาลัยได้รับวง 192.168.20.0/24 และแบ่งย่อยเป็น /26 (Subnet Mask 255.255.255.192) เพื่อให้แต่ละห้องแล็บมีเครือข่ายแยกกัน — แต่ละวง /26 มี Usable Host IP สูงสุดกี่เครื่อง?',
+    options: [
+      '30 เครื่อง (2^5 - 2)',
+      '126 เครื่อง (2^7 - 2)',
+      '62 เครื่อง (2^6 - 2)',
+      '64 เครื่อง (ใช้ได้ทุกหมายเลข)'
+    ],
+    answer: 2,
+    rewardXp: 75,
+    rewardCoins: 65,
+    explain: 'Subnet /26 เหลือบิตสำหรับ Host = 32 - 26 = 6 บิต → สูตร Usable Hosts = 2^6 - 2 = 64 - 2 = 62 เครื่องต่อวง (แบ่งจาก /24 ได้ 4 วงย่อย)'
+  },
+  {
+    id: 'sn8',
+    title: 'เคส 8: หา Network ID ของเครื่อง Server ในวง /27',
+    brief: 'เครื่อง Web Server ได้รับ IP 10.10.5.70/27 (Subnet Mask 255.255.255.224 ขนาดบล็อกละ 32 IP) — Network ID ของวงเครือข่ายที่เครื่องนี้สังกัดคือหมายเลขใด?',
+    options: [
+      '10.10.5.0',
+      '10.10.5.32',
+      '10.10.5.96',
+      '10.10.5.64'
+    ],
+    answer: 3,
+    rewardXp: 80,
+    rewardCoins: 70,
+    explain: 'วง /27 มีขนาดบล็อกละ 32 (256 - 224 = 32): ช่วงบล็อกคือ .0–.31, .32–.63, .64–.95, .96–.127 ดังนั้น .70 อยู่ในวง Network ID 10.10.5.64 (Usable .65–.94, Broadcast .95)'
   }
 ];
 
-/* ==================== 24 LIGHTNING BLITZ QUESTIONS (TRUE / FALSE SPEED RUN) ==================== */
+/* ==================== 36 LIGHTNING BLITZ QUESTIONS (TRUE / FALSE SPEED RUN) ==================== */
 const BLITZ_QUESTIONS = [
   { stmt: 'RAID 0 สามารถทนฮาร์ดดิสก์เสียได้ 1 ลูกโดยข้อมูลไม่สูญหาย', isTrue: false, fact: 'RAID 0 ทำ Striping ล้วน Fault Tolerance = 0 เสีย 1 ลูกข้อมูลหายทั้งหมด!' },
   { stmt: 'เครื่องแม่ข่าย (Server) ควรกำหนดหมายเลข IP แบบ Static IP เสมอ', isTrue: true, fact: 'ถูกต้อง! Static IP ทำให้ IP คงที่ Client และ DNS เชื่อมต่อได้ตลอดเวลา' },
@@ -2061,10 +2123,22 @@ const BLITZ_QUESTIONS = [
   { stmt: 'DMZ คือโซนเครือข่ายกันชนสำหรับวาง Web Server สาธารณะแยกออกจากฐานข้อมูลภายใน', isTrue: true, fact: 'ถูกต้อง! ลดความเสียหายหากเครื่องสาธารณะถูกโจมตี' },
   { stmt: 'Windows Event ID 4625 บันทึกเหตุการณ์เมื่อมีการล็อกอินไม่สำเร็จ (Failed Logon)', isTrue: true, fact: 'ถูกต้อง! ใช้ตรวจจับ Brute-Force Attack บน Windows Server ได้ดีมาก' },
   { stmt: 'ตารางเวลา Cron "0 2 * * *" หมายถึงรันงานทุกวันเวลา 02:00 น.', isTrue: true, fact: 'ถูกต้อง! นาทีที่ 0 ชั่วโมงที่ 2 ทุกวัน ทุกเดือน ทุกวันในสัปดาห์' },
-  { stmt: 'RTO คือช่วงเวลาข้อมูลย้อนหลังสูงสุดที่ยอมให้สูญหายได้ ส่วน RPO คือเวลากู้ระบบ', isTrue: false, fact: 'สลับกัน! RTO (Time) = เวลากู้ระบบสูงสุดที่ยอมได้ • RPO (Point) = จุดข้อมูลย้อนหลังที่ยอมสูญหายได้' }
+  { stmt: 'RTO คือช่วงเวลาข้อมูลย้อนหลังสูงสุดที่ยอมให้สูญหายได้ ส่วน RPO คือเวลากู้ระบบ', isTrue: false, fact: 'สลับกัน! RTO (Time) = เวลากู้ระบบสูงสุดที่ยอมได้ • RPO (Point) = จุดข้อมูลย้อนหลังที่ยอมสูญหายได้' },
+  { stmt: 'พอร์ตมาตรฐานของฐานข้อมูล MySQL/MariaDB คือ 3306 ส่วน PostgreSQL คือ 5432', isTrue: true, fact: 'ถูกต้อง! MySQL/MariaDB ใช้พอร์ต 3306 และ PostgreSQL ใช้พอร์ต 5432' },
+  { stmt: 'พอร์ตมาตรฐานของ HTTPS ที่เข้ารหัสด้วย SSL/TLS คือพอร์ต 80 ส่วน HTTP ปกติคือ 443', isTrue: false, fact: 'สลับกัน! HTTP ปกติใช้พอร์ต 80 ส่วน HTTPS แบบเข้ารหัสใช้พอร์ต 443' },
+  { stmt: 'RAID 5 ต้องใช้ฮาร์ดดิสก์อย่างน้อย 2 ลูก และสามารถทนดิสก์เสียพร้อมกันได้ 2 ลูก', isTrue: false, fact: 'ผิด! RAID 5 ต้องใช้ดิสก์อย่างน้อย 3 ลูก และทนดิสก์เสียได้ 1 ลูก (ส่วนทน 2 ลูกคือ RAID 6)' },
+  { stmt: 'RAID 10 (1+0) ให้พื้นที่ใช้งานจริง 50% ของความจุดิสก์ทั้งหมด และเหมาะกับ Database ที่มี IOPS สูง', isTrue: true, fact: 'ถูกต้อง! RAID 10 ผสาน Mirror + Stripe ไม่มีภาระคำนวณ Parity จึงเขียนเร็วมาก' },
+  { stmt: 'Active Directory (AD DS) ใช้โปรโตคอล LDAP พอร์ต 389 และ Kerberos พอร์ต 88 เป็นหลัก', isTrue: true, fact: 'ถูกต้อง! LDAP (389/636) ใช้สืบค้นไดเรกทอรี และ Kerberos (88) ใช้ยืนยันตัวตนด้วยตั๋ว' },
+  { stmt: 'คำสั่ง systemctl enable nginx จะสั่งหยุดบริการ nginx ทันทีและลบไฟล์คอนฟิกออก', isTrue: false, fact: 'ผิด! systemctl enable ใช้ตั้งค่าให้บริการเริ่มทำงานอัตโนมัติทุกครั้งที่บูตเครื่อง (หากต้องการเริ่มทันทีด้วยใช้ --now)' },
+  { stmt: 'บน Windows PowerShell คำสั่ง ipconfig /flushdns ใช้สำหรับฟอร์แมตฮาร์ดดิสก์ของเซิร์ฟเวอร์', isTrue: false, fact: 'ผิด! ipconfig /flushdns ใช้ล้าง DNS Resolver Cache เพื่อแก้ปัญหาเว็บค้าง IP เก่า' },
+  { stmt: 'บน Ubuntu Server การสั่ง ufw enable โดยยังไม่สั่ง ufw allow 22 จะยังคงอนุญาต SSH อัตโนมัติเสมอ', isTrue: false, fact: 'ผิด! หากตั้ง Default Deny Incoming แล้วเปิด ufw enable โดยไม่ allow 22 ก่อน จะตัดการเชื่อมต่อ SSH ของแอดมินทันที!' },
+  { stmt: 'Differential Backup ต้องใช้ไฟล์ Full ล่าสุดร่วมกับไฟล์ Differential ทุกวันตั้งแต่วันจันทร์ถึงวันล่าสุดจึงจะกู้คืนได้', isTrue: false, fact: 'ผิด! นั่นคือลักษณะของ Incremental Backup ส่วน Differential ใช้แค่ Full ล่าสุด + Differential ล่าสุดเพียง 2 ชุด!' },
+  { stmt: 'Type-2 Hypervisor เช่น VirtualBox ติดตั้งตรงบนฮาร์ดแวร์โดยไม่ผ่าน Host OS จึงนิยมใช้เป็น Production Data Center หลัก', isTrue: false, fact: 'ผิด! แบบติดตั้งตรงบนฮาร์ดแวร์คือ Type-1 (Bare-Metal) เช่น ESXi, Proxmox, Hyper-V ส่วน Type-2 รันบน Host OS' },
+  { stmt: 'ไฟล์บันทึกประวัติการล็อกอิน SSH และการใช้ sudo บน Ubuntu Server เก็บไว้ที่ /etc/hosts', isTrue: false, fact: 'ผิด! เก็บไว้ที่ /var/log/auth.log (ส่วน /etc/hosts ใช้จับคู่ IP กับ Hostname แบบ Local)' },
+  { stmt: 'ข้อมูลที่เก็บอยู่ใน Docker Container โดยไม่ผูก Volume จะยังคงอยู่ถาวรแม้จะลบ Container นั้นทิ้งไปแล้ว', isTrue: false, fact: 'ผิด! ข้อมูลใน Container เป็นแบบชั่วคราว (Ephemeral) ต้องใช้ Docker Volume หรือ Bind Mount เพื่อเก็บข้อมูลถาวร' }
 ];
 
-/* ==================== 30 CERTIFICATION EXAM QUESTIONS (RANDOM 15) ==================== */
+/* ==================== 60 CERTIFICATION EXAM QUESTIONS (RANDOM 15) ==================== */
 const EXAM_BANK = [
   { category: 'fundamentals', q: 'ข้อใดคือข้อได้เปรียบหลักของสถาปัตยกรรม Client-Server เมื่อเทียบกับ Peer-to-Peer ในองค์กรขนาด 100 เครื่อง?', options: ['ไม่ต้องใช้สายแลนหรือสวิตช์', 'รวมศูนย์การจัดการบัญชีผู้ใช้ ความปลอดภัย และการสำรองข้อมูลไว้ที่จุดเดียว', 'ทุกเครื่องไม่ต้องติดตั้งระบบปฏิบัติการ', 'ทำให้เครื่องลูกข่ายกลายเป็นเครื่องแม่ข่ายพร้อมกันทุกเครื่อง'], answer: 1, explain: 'Client-Server ช่วยให้ผู้ดูแลระบบบริหารจัดการบัญชี สิทธิ์ นโยบาย และข้อมูลจากศูนย์กลางได้อย่างมีประสิทธิภาพ' },
   { category: 'fundamentals', q: 'ระบบปฏิบัติการใดต่อไปนี้จัดเป็น Server OS ทั้งหมด?', options: ['Windows Server 2022, Ubuntu Server, Rocky Linux', 'Windows 11 Home, Android 14, iOS', 'macOS Home, ChromeOS, Nintendo OS', 'MS-DOS, Windows 98, Symbian'], answer: 0, explain: 'Windows Server, Ubuntu Server และ Rocky Linux/RHEL ล้วนออกแบบมาสำหรับงานเครื่องแม่ข่ายโดยเฉพาะ' },
@@ -2115,5 +2189,15 @@ const EXAM_BANK = [
   { category: 'cli', q: 'คำสั่งใดบน Linux ใช้บีบอัดโฟลเดอร์ /var/www/html ให้เป็นไฟล์สำรอง backup.tar.gz?', options: ['tar -czvf backup.tar.gz /var/www/html', 'ufw allow backup.tar.gz', 'ip a /var/www/html', 'nslookup backup.tar.gz'], answer: 0, explain: 'tar -czvf (-c create, -z gzip, -v verbose, -f file) เป็นคำสั่งมาตรฐานในการสร้างไฟล์สำรองแบบบีบอัดบน Linux' },
   { category: 'cli', q: 'คำสั่งใดบน Windows Server ใช้ล้างแคชการแปลงชื่อโดเมน (DNS Resolver Cache)?', options: ['ipconfig /flushdns', 'systemctl restart dns', 'chmod 53 dns', 'apt clean dns'], answer: 0, explain: 'ipconfig /flushdns ล้าง DNS Cache เก่าบน Windows เพื่อให้เครื่องสอบถาม IP ล่าสุดจาก DNS Server ใหม่' },
   { category: 'security', q: 'ก่อนสั่งเปิดใช้งาน Firewall ด้วย "ufw enable" บนเครื่อง Linux ที่รีโมทผ่าน SSH อยู่ ข้อควรระวังสำคัญที่สุดคืออะไร?', options: ['ต้องสั่ง "ufw allow 22" อนุญาตพอร์ต SSH ก่อนเสมอ เพื่อไม่ให้เผลอตัดการเชื่อมต่อของตัวเอง', 'ต้องลบผู้ใช้ root ทิ้งก่อน', 'ต้องเปิดพอร์ต Telnet 23 ไว้สำรอง', 'ต้องปิดการ์ดเครือข่าย eth0 ก่อน'], answer: 0, explain: 'หากตั้ง Default Deny Incoming แล้วเปิด ufw enable โดยยังไม่ allow พอร์ต 22 แอดมินจะถูกล็อกออกจากเครื่องทันที!' },
-  { category: 'forensics', q: 'อาการที่หน่วยความจำ RAM ของเครื่องแม่ข่ายเต็มจนระบบต้องเขียน-อ่านสลับลงพื้นที่ Swap บนดิสก์อย่างหนักจนเครื่องอืดค้างเรียกว่าอะไร?', options: ['Swap Thrashing', 'Load Balancing', 'Port Forwarding', 'DNS Caching'], answer: 0, explain: 'Swap Thrashing เกิดเมื่อ RAM ไม่พอจน OS สลับหน้าหน่วยความจำลงดิสก์ตลอดเวลา ทำให้ Load Average พุ่งสูงและระบบตอบสนองช้ามาก' }
+  { category: 'forensics', q: 'อาการที่หน่วยความจำ RAM ของเครื่องแม่ข่ายเต็มจนระบบต้องเขียน-อ่านสลับลงพื้นที่ Swap บนดิสก์อย่างหนักจนเครื่องอืดค้างเรียกว่าอะไร?', options: ['Swap Thrashing', 'Load Balancing', 'Port Forwarding', 'DNS Caching'], answer: 0, explain: 'Swap Thrashing เกิดเมื่อ RAM ไม่พอจน OS สลับหน้าหน่วยความจำลงดิสก์ตลอดเวลา ทำให้ Load Average พุ่งสูงและระบบตอบสนองช้ามาก' },
+  { category: 'fundamentals', q: 'เหตุใดผู้ดูแลระบบจึงนิยมติดตั้ง Windows Server แบบ "Server Core" (ไม่มี GUI) ในสภาพแวดล้อม Production?', options: ['ลดการใช้ทรัพยากร RAM/Disk ลดพื้นที่ผิวการโจมตี (Attack Surface) และลดจำนวนแพตช์ที่ต้องรีบูต', 'เพราะ Server Core สามารถเล่นเกม 3 มิติได้เร็วกว่า', 'เพราะ Server Core ไม่ต้องใช้เครือข่ายในการทำงาน', 'เพราะ Server Core ปิดการใช้งาน PowerShell ทั้งหมด'], answer: 0, explain: 'Windows Server Core ตัดส่วน GUI ที่ไม่จำเป็นออก ทำให้กินทรัพยากรน้อยลง มีช่องโหว่น้อยลง และจัดการระยะไกลผ่าน PowerShell / Windows Admin Center ได้อย่างมีประสิทธิภาพ' },
+  { category: 'fundamentals', q: 'ลำดับการบูตเครื่อง Linux Server สมัยใหม่จากเปิดเครื่องจนถึงเข้าสู่บริการระบบ เรียงลำดับอย่างไรให้ถูกต้อง?', options: ['PowerShell → BIOS → Hard Disk → Nginx', 'UEFI/BIOS → Bootloader (GRUB2) → Linux Kernel → systemd (PID 1)', 'systemd → Linux Kernel → GRUB2 → UEFI', 'Docker → Kernel → BIOS → Active Directory'], answer: 1, explain: 'การบูต Linux เริ่มจากเฟิร์มแวร์ UEFI/BIOS ตรวจฮาร์ดแวร์ (POST) → เรียก Bootloader (GRUB2) → โหลด Linux Kernel → สตาร์ต Init System (systemd, PID 1) เพื่อเปิดบริการต่าง ๆ' },
+  { category: 'hardware', q: 'ก่อนสร้าง Virtual Machine แบบ 64-bit บน Hypervisor (เช่น Proxmox, ESXi หรือ VirtualBox) ต้องเปิดฟีเจอร์ใดใน BIOS/UEFI ของเครื่องโฮสต์?', options: ['Bluetooth Tethering', 'Fast Print Spooler', 'Intel VT-x หรือ AMD-V (Hardware-Assisted Virtualization)', 'Wake-on-Audio'], answer: 2, explain: 'Intel VT-x (หรือ AMD-V บนซีพียู AMD) เป็นชุดคำสั่งช่วยจำลองฮาร์ดแวร์ระดับ CPU ที่จำเป็นสำหรับ Hypervisor เพื่อรัน Guest OS 64-bit ได้อย่างรวดเร็วและเสถียร' },
+  { category: 'storage', q: 'เทคโนโลยี LVM (Logical Volume Manager) บน Linux Server มีข้อได้เปรียบสำคัญเหนือการแบ่งพาร์ติชันแบบดั้งเดิมอย่างไร?', options: ['สามารถขยายขนาดพาร์ติชัน (Resize) ข้ามดิสก์หลายลูกและสร้าง Snapshot ได้อย่างยืดหยุ่น', 'ทำให้ฮาร์ดดิสก์ไม่ต้องใช้สายไฟเลี้ยง', 'แปลงไฟล์ระบบ ext4 ให้กลายเป็นไฟล์ MP4 อัตโนมัติ', 'ใช้แทน Firewall ในการบล็อกพอร์ตเครือข่าย'], answer: 0, explain: 'LVM รวมดิสก์จริง (PV) เป็นกลุ่มพื้นที่ (VG) แล้วแบ่งเป็น Logical Volume (LV) ทำให้ขยายพื้นที่จัดเก็บออนไลน์ได้ง่ายโดยไม่ต้องฟอร์แมตเครื่องใหม่' },
+  { category: 'cli', q: 'บน Ubuntu Server หากต้องการสั่งเริ่มบริการ ssh ทันที และตั้งให้เปิดอัตโนมัติทุกครั้งที่รีบูตในคำสั่งเดียว ควรใช้คำสั่งใด?', options: ['systemctl stop ssh', 'systemctl enable --now ssh', 'apt remove ssh', 'chmod 777 ssh'], answer: 1, explain: 'ออปชัน --now ในคำสั่ง systemctl enable --now <service> จะทั้งเปิดบริการทันที (start) และสร้าง symlink ให้รันอัตโนมัติตอนบูต (enable) ในคำสั่งเดียว' },
+  { category: 'security', q: 'เครื่องมือ Fail2ban บน Linux Server ทำหน้าที่หลักด้านความปลอดภัยอย่างไร?', options: ['เฝ้าดูไฟล์ Log แล้วสร้างกฎ Firewall แบน IP ที่สุ่มรหัสผ่านผิดซ้ำ ๆ (Brute-Force) อัตโนมัติ', 'สำรองฐานข้อมูลขึ้น Google Drive ทุกชั่วโมง', 'แบ่งขนาด Subnet อัตโนมัติให้เครื่องลูกข่าย', 'เพิ่มความเร็วรอบพัดลมระบายความร้อนซีพียู'], answer: 0, explain: 'Fail2ban สแกน Log เช่น /var/log/auth.log หากพบ IP พยายามล็อกอิน SSH ผิดเกินเกณฑ์ที่กำหนด จะสั่งบล็อก IP นั้นผ่าน Firewall ทันที' },
+  { category: 'backup', q: 'ในกฎสำรองข้อมูลยุคใหม่ "3-2-1-1-0" เลข "1 ตัวที่สอง (Offline / Immutable)" และเลข "0" หมายถึงอะไร?', options: ['เก็บสำเนาแบบ Offline/Immutable (แก้ไขลบไม่ได้) อย่างน้อย 1 ชุดกัน Ransomware และต้องซ้อมกู้คืนให้มี 0 Error', 'ใช้ดิสก์ 1 ลูกและไม่ต้องทดสอบกู้คืนเลย (0 ครั้ง)', 'ตั้งรหัสผ่านยาว 1 ตัวอักษรและเปิดพอร์ต 0 ไว้ตลอด', 'สำรองข้อมูลปีละ 1 ครั้งและลบสำเนาเก่าทิ้งเหลือ 0 ชุด'], answer: 0, explain: 'กฎ 3-2-1-1-0 ขยายจาก 3-2-1 โดยเพิ่ม 1 ชุดแบบ Air-gapped/Immutable เพื่อไม่ให้ Ransomware ตามไปเข้ารหัส Backup ได้ และ 0 คือต้องทดสอบ Restore แล้วไม่มีข้อผิดพลาด' },
+  { category: 'backup', q: 'องค์กรการเงินต้องการให้ศูนย์ข้อมูลสำรอง (DR Site) รับช่วงทำงานแทนศูนย์หลักได้แทบจะทันที (RTO ระดับนาที) โดยข้อมูลซิงค์แบบเรียลไทม์ ควรเลือก DR Site รูปแบบใด?', options: ['Cold Site (มีแค่อาคารและไฟ ไม่มีเซิร์ฟเวอร์ติดตั้งไว้)', 'Warm Site (มีเครื่องบางส่วนแต่ต้องรอ Restore ข้อมูลหลายชั่วโมง)', 'Hot Site (มีฮาร์ดแวร์ครบและซิงค์ข้อมูลพร้อมสลับใช้งานทันที)', 'Paper Archive (พิมพ์ข้อมูลเก็บใส่แฟ้มกระดาษ)'], answer: 2, explain: 'Hot Site มีโครงสร้างพื้นฐานครบและ Replicate ข้อมูลแบบเรียลไทม์ จึงมีค่า RTO/RPO ต่ำที่สุด เหมาะกับระบบ Mission-Critical แม้จะมีต้นทุนสูงสุด' },
+  { category: 'cloud', q: 'หากต้องการกำหนดและสั่งรันแอปพลิเคชันที่ประกอบด้วยหลาย Container พร้อมกัน (เช่น Web + API + Database + Volume + Network) ด้วยไฟล์ YAML เพียงไฟล์เดียว ควรใช้เครื่องมือใด?', options: ['Docker Compose (docker compose up -d)', 'Windows Disk Defragmenter', 'Telnet Client', 'MS Paint'], answer: 0, explain: 'Docker Compose ใช้ไฟล์ compose.yaml / docker-compose.yml เพื่อนิยามและสั่งเปิด-ปิด Multi-Container Stack ทั้งชุดด้วยคำสั่งเดียว' },
+  { category: 'forensics', q: 'เมื่อตรวจสอบเครื่อง Linux ที่ CPU พุ่ง 100% พบโปรเซสต้องสงสัย PID 4099 (/tmp/miner_bot) คำสั่งคู่ใดใช้ตรวจรายชื่อโปรเซสทั้งหมดและสั่งยุติโปรเซสนั้นทันที?', options: ['ip a และ ping 4099', 'df -h และ chmod 4099', 'ps aux และ kill -9 4099', 'nslookup 4099 และ ufw allow 4099'], answer: 2, explain: 'ps aux แสดงรายชื่อ Process พร้อม PID และ %CPU/%MEM ส่วน kill -9 <PID> ส่งสัญญาณ SIGKILL เพื่อบังคับยุติ Process ที่ค้างหรือเป็นมัลแวร์ทันที' }
 ];

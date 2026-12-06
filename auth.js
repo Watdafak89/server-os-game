@@ -7,7 +7,51 @@ const AuthSystem = (() => {
   const MAP_LOCK_CLOUD_KEY = '__map_settings__';
   const TEACHER_SIGNUP_CODE = 'TEACHER2026';
   const DEMO_READONLY_ERR = '🔒 บัญชีครูทดลอง (Demo) เป็นโหมดดูตัวอย่างเท่านั้น — ไม่สามารถบันทึกหรือแก้ไขข้อมูลในฐานข้อมูลได้';
+  const INVALID_USERNAMES = new Set([MAP_LOCK_CLOUD_KEY, '__proto__', 'constructor', 'prototype', 'tostring', 'valueof']);
+  const DEFAULT_RANKS = [
+    { minXp: 0, title: 'Rookie Technician' },
+    { minXp: 250, title: 'Junior SysAdmin' },
+    { minXp: 650, title: 'Server Operator' },
+    { minXp: 1200, title: 'Network & CLI Specialist' },
+    { minXp: 1900, title: 'Senior Systems Engineer' },
+    { minXp: 2800, title: 'Virtualization Architect' },
+    { minXp: 3900, title: 'Cloud & Security Specialist' },
+    { minXp: 5200, title: 'Principal Infrastructure Lead' },
+    { minXp: 6800, title: 'Grand Data Center Architect' },
+    { minXp: 8500, title: 'Legend of Infrastructure' }
+  ];
   let demoTeacherMemoryAccount = null;
+
+  function hasOwn(obj, key) {
+    return Boolean(obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key));
+  }
+
+  function isInvalidUsername(username) {
+    const clean = String(username || '').trim().toLowerCase();
+    return !clean || INVALID_USERNAMES.has(clean);
+  }
+
+  function safeTimestamp(val) {
+    if (!val) return 0;
+    const t = new Date(val).getTime();
+    return Number.isFinite(t) ? t : 0;
+  }
+
+  function toSafeInt(val, max = 1000000) {
+    const n = Math.floor(Number(val));
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(n, max);
+  }
+
+  function toUniqueStringArray(val) {
+    if (Array.isArray(val)) {
+      return [...new Set(val.map((x) => String(x ?? '').trim()).filter(Boolean))];
+    }
+    if (val && typeof val === 'object') {
+      return [...new Set(Object.values(val).map((x) => String(x ?? '').trim()).filter(Boolean))];
+    }
+    return [];
+  }
 
   function isDemoTeacherSession() {
     return getSessionUsername() === 'teacher';
@@ -42,9 +86,13 @@ const AuthSystem = (() => {
   }
 
   function sanitizeCloudUrl(url) {
-    let clean = (url || '').trim().replace(/\/+$/, '');
+    let clean = String(url ?? '').trim().replace(/\/+\.json$/i, '').replace(/\/+$/, '');
     if (!clean) return '';
-    if (!/^https?:\/\//i.test(clean)) clean = 'https://' + clean;
+    if (!/^https?:\/\//i.test(clean)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) return '';
+      clean = 'https://' + clean;
+    }
+    if (/\s/.test(clean)) return '';
     return clean;
   }
 
@@ -55,7 +103,7 @@ const AuthSystem = (() => {
       const qCloud = params.get('cloud');
       if (qCloud && qCloud.trim()) {
         const clean = sanitizeCloudUrl(qCloud);
-        localStorage.setItem(CLOUD_URL_KEY, clean);
+        if (clean) localStorage.setItem(CLOUD_URL_KEY, clean);
         params.delete('cloud');
         const newSearch = params.toString();
         const nextUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + window.location.hash;
@@ -155,6 +203,94 @@ const AuthSystem = (() => {
     };
   }
 
+  /* Normalize gameData so missing fields (e.g. stripped by Firebase RTDB) never cause runtime errors */
+  function normalizeGameData(raw, fullName, avatar) {
+    const base = createEmptyGameData(fullName, avatar);
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const analytics = {};
+    Object.keys(base.analytics).forEach((k) => {
+      const item = src.analytics && typeof src.analytics === 'object' ? src.analytics[k] : null;
+      analytics[k] = {
+        correct: toSafeInt(item?.correct),
+        total: toSafeInt(item?.total)
+      };
+    });
+    const rawStars = src.stageStars && typeof src.stageStars === 'object' && !Array.isArray(src.stageStars)
+      ? src.stageStars
+      : {};
+    const stageStars = {};
+    Object.keys(rawStars).forEach((k) => {
+      const v = toSafeInt(rawStars[k], 3);
+      if (v > 0) stageStars[k] = v;
+    });
+    const rawDq = src.dailyQuests && typeof src.dailyQuests === 'object' ? src.dailyQuests : {};
+    const rawInv = src.inventory && typeof src.inventory === 'object' ? src.inventory : {};
+    return {
+      ...base,
+      ...src,
+      playerName: typeof src.playerName === 'string' && src.playerName.trim() ? src.playerName : base.playerName,
+      avatar: typeof src.avatar === 'string' && src.avatar.trim() ? src.avatar : base.avatar,
+      xp: toSafeInt(src.xp, 1000000),
+      coins: src.coins === undefined || src.coins === null ? base.coins : toSafeInt(src.coins, 1000000),
+      xpBoostActive: Boolean(src.xpBoostActive),
+      freePlay: Boolean(src.freePlay),
+      warpPassPurchased: Boolean(src.warpPassPurchased),
+      warpedZones: toUniqueStringArray(src.warpedZones),
+      inventory: {
+        shield: rawInv.shield === undefined ? base.inventory.shield : toSafeInt(rawInv.shield, 999),
+        hint: rawInv.hint === undefined ? base.inventory.hint : toSafeInt(rawInv.hint, 999),
+        heal: rawInv.heal === undefined ? base.inventory.heal : toSafeInt(rawInv.heal, 999),
+        warp_pass: rawInv.warp_pass === undefined ? base.inventory.warp_pass : toSafeInt(rawInv.warp_pass, 999)
+      },
+      stageStars,
+      completedLabs: toUniqueStringArray(src.completedLabs),
+      solvedChmod: toUniqueStringArray(src.solvedChmod),
+      solvedRaid: toUniqueStringArray(src.solvedRaid),
+      solvedFirewall: toUniqueStringArray(src.solvedFirewall),
+      solvedSubnet: toUniqueStringArray(src.solvedSubnet),
+      readChapters: toUniqueStringArray(src.readChapters),
+      installedVms: toUniqueStringArray(src.installedVms),
+      defenseHighScore: toSafeInt(src.defenseHighScore),
+      blitzHighScore: toSafeInt(src.blitzHighScore),
+      dailyQuests: {
+        ...base.dailyQuests,
+        ...rawDq,
+        date: typeof rawDq.date === 'string' ? rawDq.date : '',
+        battlesWon: toSafeInt(rawDq.battlesWon, 9999),
+        labsOrPuzzles: toSafeInt(rawDq.labsOrPuzzles, 9999),
+        arcadePlayed: toSafeInt(rawDq.arcadePlayed, 9999),
+        arcadeXpEarned: toSafeInt(rawDq.arcadeXpEarned, 99999),
+        consolationXpEarned: toSafeInt(rawDq.consolationXpEarned, 99999),
+        boostUsedToday: toSafeInt(rawDq.boostUsedToday, 999),
+        claimed: toUniqueStringArray(rawDq.claimed)
+      },
+      examBestScore: toSafeInt(src.examBestScore, 100),
+      examPassed: Boolean(src.examPassed),
+      currentCorrectStreak: toSafeInt(src.currentCorrectStreak, 9999),
+      bestCorrectStreak: toSafeInt(src.bestCorrectStreak, 9999),
+      unlockedBadges: toUniqueStringArray(src.unlockedBadges),
+      analytics
+    };
+  }
+
+  function createDemoTeacherAccount(baseAcc) {
+    const src = baseAcc && typeof baseAcc === 'object' ? baseAcc : {};
+    return {
+      ...src,
+      username: 'teacher',
+      fullName: src.fullName || 'อาจารย์ผู้สอน (Demo)',
+      classroom: src.classroom || 'ผู้ดูแลรายวิชา',
+      role: 'teacher',
+      lastLogin: new Date().toISOString(),
+      gameData: {
+        ...createEmptyGameData('อาจารย์ผู้สอน (Demo)', 'avatar6'),
+        xp: 9999,
+        freePlay: true,
+        coins: 999
+      }
+    };
+  }
+
   function loadAccounts() {
     try {
       const raw = localStorage.getItem(ACCOUNTS_KEY);
@@ -180,7 +316,7 @@ const AuthSystem = (() => {
     const accounts = loadAccounts();
     let changed = false;
 
-    if (!accounts['teacher']) {
+    if (!hasOwn(accounts, 'teacher')) {
       const hash = await hashPassword('123456', 'teacher');
       accounts['teacher'] = {
         username: 'teacher',
@@ -198,12 +334,16 @@ const AuthSystem = (() => {
         }
       };
       changed = true;
-    } else if (accounts['teacher'].gameData && (accounts['teacher'].gameData.xp || 0) !== 9999) {
-      accounts['teacher'].gameData.xp = 9999;
+    } else if (!accounts['teacher'].gameData || (accounts['teacher'].gameData.xp || 0) !== 9999) {
+      accounts['teacher'].gameData = {
+        ...normalizeGameData(accounts['teacher'].gameData, 'อาจารย์ผู้สอน', 'avatar6'),
+        xp: 9999,
+        freePlay: true
+      };
       changed = true;
     }
 
-    if (!accounts['student01']) {
+    if (!hasOwn(accounts, 'student01')) {
       const hash = await hashPassword('123456', 'student01');
       accounts['student01'] = {
         username: 'student01',
@@ -282,9 +422,9 @@ const AuthSystem = (() => {
     if (!cloudRaw || typeof cloudRaw !== 'object' || !cloudRaw._isMapSettings) return false;
     const incoming = normalizeMapLockConfig(cloudRaw);
     const local = getMapLockConfig();
-    const localTime = local.updatedAt ? new Date(local.updatedAt).getTime() : 0;
-    const cloudTime = incoming.updatedAt ? new Date(incoming.updatedAt).getTime() : 0;
-    if (!local.updatedAt || cloudTime >= localTime) {
+    const localTime = safeTimestamp(local.updatedAt);
+    const cloudTime = safeTimestamp(incoming.updatedAt);
+    if (!localTime || cloudTime >= localTime) {
       writeLocalMapLockConfig(incoming);
       return true;
     }
@@ -295,9 +435,10 @@ const AuthSystem = (() => {
     if (isDemoTeacherSession()) {
       return { ok: false, synced: false, error: DEMO_READONLY_ERR, config: getMapLockConfig() };
     }
+    const safeNext = nextCfg && typeof nextCfg === 'object' ? nextCfg : {};
     const normalized = normalizeMapLockConfig({
       ...getMapLockConfig(),
-      ...nextCfg,
+      ...safeNext,
       updatedAt: new Date().toISOString(),
       updatedBy: updatedBy || getCurrentAccount()?.fullName || 'ครูผู้สอน'
     });
@@ -332,10 +473,12 @@ const AuthSystem = (() => {
 
   /* ==================== FIREBASE RTDB REST SYNC ==================== */
   async function syncAccountToCloud(account) {
+    if (isDemoTeacherSession()) return { ok: false, skipped: true };
     const base = getCloudUrl();
-    if (!base || !account?.username || account.username === 'teacher') return { ok: false, skipped: true };
+    const uname = String(account?.username || '').trim().toLowerCase();
+    if (!base || !uname || uname === 'teacher' || isInvalidUsername(uname)) return { ok: false, skipped: true };
     try {
-      const key = safeFirebaseKey(account.username);
+      const key = safeFirebaseKey(uname);
       const res = await fetch(`${base}/serverops_accounts/${key}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -349,23 +492,28 @@ const AuthSystem = (() => {
 
   async function fetchSingleCloudAccount(username) {
     const base = getCloudUrl();
-    if (!base || !username) return null;
+    const clean = String(username || '').trim().toLowerCase();
+    if (!base || !clean || clean === 'teacher' || isInvalidUsername(clean)) return null;
     try {
-      const key = safeFirebaseKey(username);
+      const key = safeFirebaseKey(clean);
       const res = await fetch(`${base}/serverops_accounts/${key}.json`);
       if (!res.ok) return null;
       const data = await res.json();
-      return data && data.username ? data : null;
+      if (!data || typeof data !== 'object' || data._isMapSettings || !data.username) return null;
+      data.gameData = normalizeGameData(data.gameData, data.fullName);
+      return data;
     } catch {
       return null;
     }
   }
 
   async function deleteCloudAccount(username) {
+    if (isDemoTeacherSession()) return false;
     const base = getCloudUrl();
-    if (!base || !username) return false;
+    const clean = String(username || '').trim().toLowerCase();
+    if (!base || !clean || clean === 'teacher' || isInvalidUsername(clean)) return false;
     try {
-      const key = safeFirebaseKey(username);
+      const key = safeFirebaseKey(clean);
       const res = await fetch(`${base}/serverops_accounts/${key}.json`, { method: 'DELETE' });
       return res.ok;
     } catch {
@@ -380,23 +528,24 @@ const AuthSystem = (() => {
   ];
 
   function shouldAcceptCloudAccount(localAcc, cloudAcc) {
-    if (!localAcc) return true;
+    if (!cloudAcc || typeof cloudAcc !== 'object' || !cloudAcc.username) return false;
+    if (!localAcc || typeof localAcc !== 'object') return true;
     const localAdminTs = Math.max(
-      localAcc?.gameData?.mapResetAt ? new Date(localAcc.gameData.mapResetAt).getTime() : 0,
-      localAcc?.gameData?.xpResetAt ? new Date(localAcc.gameData.xpResetAt).getTime() : 0,
-      localAcc?.gameData?.xpBonusAt ? new Date(localAcc.gameData.xpBonusAt).getTime() : 0
+      safeTimestamp(localAcc?.gameData?.mapResetAt),
+      safeTimestamp(localAcc?.gameData?.xpResetAt),
+      safeTimestamp(localAcc?.gameData?.xpBonusAt)
     );
     const cloudAdminTs = Math.max(
-      cloudAcc?.gameData?.mapResetAt ? new Date(cloudAcc.gameData.mapResetAt).getTime() : 0,
-      cloudAcc?.gameData?.xpResetAt ? new Date(cloudAcc.gameData.xpResetAt).getTime() : 0,
-      cloudAcc?.gameData?.xpBonusAt ? new Date(cloudAcc.gameData.xpBonusAt).getTime() : 0
+      safeTimestamp(cloudAcc?.gameData?.mapResetAt),
+      safeTimestamp(cloudAcc?.gameData?.xpResetAt),
+      safeTimestamp(cloudAcc?.gameData?.xpBonusAt)
     );
     if (cloudAdminTs > localAdminTs) return true;
     if (localAdminTs > cloudAdminTs) return false;
-    const localTime = localAcc?.updatedAt ? new Date(localAcc.updatedAt).getTime() : 0;
-    const cloudTime = cloudAcc?.updatedAt ? new Date(cloudAcc.updatedAt).getTime() : 0;
-    const localXp = localAcc?.gameData?.xp || 0;
-    const cloudXp = cloudAcc?.gameData?.xp || 0;
+    const localTime = safeTimestamp(localAcc?.updatedAt) || safeTimestamp(localAcc?.lastLogin);
+    const cloudTime = safeTimestamp(cloudAcc?.updatedAt) || safeTimestamp(cloudAcc?.lastLogin);
+    const localXp = toSafeInt(localAcc?.gameData?.xp);
+    const cloudXp = toSafeInt(cloudAcc?.gameData?.xp);
     if (cloudTime > localTime) return true;
     if (localTime > cloudTime) return false;
     return cloudXp > localXp;
@@ -437,7 +586,7 @@ const AuthSystem = (() => {
   async function resetStudentMapProgress(username, options = {}) {
     if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
     const accounts = loadAccounts();
-    const acc = accounts[username];
+    const acc = hasOwn(accounts, username) ? accounts[username] : null;
     if (!acc || acc.role === 'teacher') return { ok: false, error: 'ไม่พบบัญชีนักศึกษา' };
     applyMapResetToAccount(acc, options);
     accounts[username] = acc;
@@ -490,7 +639,7 @@ const AuthSystem = (() => {
   async function resetStudentXp(username) {
     if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
     const accounts = loadAccounts();
-    const acc = accounts[username];
+    const acc = hasOwn(accounts, username) ? accounts[username] : null;
     if (!acc || acc.role === 'teacher') return { ok: false, error: 'ไม่พบบัญชีนักศึกษา' };
     applyXpResetToAccount(acc);
     accounts[username] = acc;
@@ -526,22 +675,26 @@ const AuthSystem = (() => {
     return { ok: true, count: targets.length, synced };
   }
 
+  function parseFiniteDelta(amount) {
+    const num = Number(amount);
+    if (!Number.isFinite(num)) return 0;
+    return Math.max(-100000, Math.min(100000, Math.round(num)));
+  }
+
   function applyXpGrantToAccount(acc, amount, reason, grantedBy) {
     if (!acc || acc.role === 'teacher') return false;
-    const delta = Math.round(Number(amount) || 0);
+    const delta = parseFiniteDelta(amount);
     if (delta === 0) return false;
     const now = new Date().toISOString();
-    const base = createEmptyGameData(acc.fullName, acc.gameData?.avatar || 'avatar1');
-    const prev = acc.gameData || {};
+    const prev = normalizeGameData(acc.gameData, acc.fullName, acc.gameData?.avatar || 'avatar1');
     const nextXp = Math.max(0, (prev.xp || 0) + delta);
     acc.gameData = {
-      ...base,
       ...prev,
       xp: nextXp,
       xpBonusAt: now,
       lastXpBonus: {
         amount: delta,
-        reason: (reason || '').trim() || 'ตอบคำถามในห้องเรียนได้',
+        reason: String(reason || '').trim() || 'ตอบคำถามในห้องเรียนได้',
         by: grantedBy || getCurrentAccount()?.fullName || 'ครูผู้สอน',
         at: now
       }
@@ -552,10 +705,10 @@ const AuthSystem = (() => {
 
   async function grantStudentXp(username, amount, reason = '') {
     if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
-    const delta = Math.round(Number(amount) || 0);
+    const delta = parseFiniteDelta(amount);
     if (!delta) return { ok: false, error: 'กรุณาระบุจำนวน XP ที่ไม่เป็น 0' };
     const accounts = loadAccounts();
-    const acc = accounts[username];
+    const acc = hasOwn(accounts, username) ? accounts[username] : null;
     if (!acc || acc.role === 'teacher') return { ok: false, error: 'ไม่พบบัญชีนักศึกษา' };
     applyXpGrantToAccount(acc, delta, reason);
     accounts[username] = acc;
@@ -566,7 +719,7 @@ const AuthSystem = (() => {
 
   async function grantStudentsXp({ classroom = '', amount = 50, reason = '' } = {}) {
     if (isDemoTeacherSession()) return { ok: false, count: 0, synced: 0, error: DEMO_READONLY_ERR };
-    const delta = Math.round(Number(amount) || 0);
+    const delta = parseFiniteDelta(amount);
     if (!delta) return { ok: false, count: 0, synced: 0, error: 'กรุณาระบุจำนวน XP ที่ไม่เป็น 0' };
     const cleanClass = (classroom || '').trim();
     const accounts = loadAccounts();
@@ -614,13 +767,20 @@ const AuthSystem = (() => {
       const local = loadAccounts();
       let count = 0;
       Object.values(cloudData).forEach((acc) => {
-        if (!acc || !acc.username || acc.username === 'teacher') return;
-        if (acc.role === 'teacher' && acc.gameData) {
-          acc.gameData.xp = 9999;
+        if (!acc || typeof acc !== 'object' || acc._isMapSettings || !acc.username) return;
+        const cleanU = String(acc.username).trim().toLowerCase();
+        if (!cleanU || cleanU === 'teacher' || isInvalidUsername(cleanU)) return;
+        const normalizedAcc = {
+          ...acc,
+          username: cleanU,
+          gameData: normalizeGameData(acc.gameData, acc.fullName)
+        };
+        if (normalizedAcc.role === 'teacher') {
+          normalizedAcc.gameData.xp = 9999;
         }
-        const prev = local[acc.username];
-        if (shouldAcceptCloudAccount(prev, acc)) {
-          local[acc.username] = acc;
+        const prev = hasOwn(local, cleanU) ? local[cleanU] : null;
+        if (shouldAcceptCloudAccount(prev, normalizedAcc)) {
+          local[cleanU] = normalizedAcc;
           count += 1;
         }
       });
@@ -638,6 +798,7 @@ const AuthSystem = (() => {
     const list = Object.values(loadAccounts());
     let synced = 0;
     for (const acc of list) {
+      if (!acc || !acc.username || acc.username === 'teacher' || isInvalidUsername(acc.username)) continue;
       const r = await syncAccountToCloud(acc);
       if (r.ok) synced += 1;
       else if (r.status === 401 || r.status === 403) {
@@ -656,6 +817,7 @@ const AuthSystem = (() => {
   }
 
   async function testCloudConnection(inputUrl) {
+    if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
     const base = sanitizeCloudUrl(inputUrl || getCloudUrl());
     if (!base) return { ok: false, error: 'กรุณากรอก Firebase Realtime Database URL ก่อนทดสอบ' };
     try {
@@ -683,20 +845,23 @@ const AuthSystem = (() => {
 
   /* ==================== REGISTER & LOGIN ==================== */
   async function register({ username, fullName, classroom, password, role, teacherCode, avatar }) {
-    const cleanUser = (username || '').trim().toLowerCase();
-    const cleanName = (fullName || '').trim();
-    const cleanClass = (classroom || '').trim() || '-';
+    const cleanUser = String(username || '').trim().toLowerCase();
+    const cleanName = String(fullName || '').trim();
+    const cleanClass = String(classroom || '').trim() || '-';
 
-    if (!/^[a-z0-9._-]{3,24}$/.test(cleanUser)) {
+    if (!/^[a-z0-9._-]{3,24}$/.test(cleanUser) || isInvalidUsername(cleanUser)) {
       return { ok: false, error: 'รหัสนักศึกษา/ชื่อผู้ใช้ต้องเป็นตัวอักษรภาษาอังกฤษหรือตัวเลข 3–24 ตัว (ห้ามเว้นวรรค)' };
+    }
+    if (cleanUser === 'teacher') {
+      return { ok: false, error: 'ชื่อผู้ใช้ "teacher" สงวนไว้สำหรับบัญชีทดลอง กรุณาใช้ชื่อผู้ใช้อื่น' };
     }
     if (!cleanName || cleanName.length < 2) {
       return { ok: false, error: 'กรุณากรอกชื่อ-นามสกุลอย่างน้อย 2 ตัวอักษร' };
     }
-    if (!password || password.length < 4) {
+    if (!password || String(password).length < 4) {
       return { ok: false, error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' };
     }
-    if (role === 'teacher' && (teacherCode || '').trim().toUpperCase() !== TEACHER_SIGNUP_CODE) {
+    if (role === 'teacher' && String(teacherCode || '').trim().toUpperCase() !== TEACHER_SIGNUP_CODE) {
       return { ok: false, error: `รหัสยืนยันครูผู้สอนไม่ถูกต้อง (ค่าเริ่มต้นคือ ${TEACHER_SIGNUP_CODE})` };
     }
 
@@ -711,11 +876,11 @@ const AuthSystem = (() => {
       }
     }
 
-    if (accounts[cleanUser]) {
+    if (hasOwn(accounts, cleanUser)) {
       return { ok: false, error: `บัญชี "${cleanUser}" ถูกใช้งานแล้ว กรุณาใช้รหัสอื่นหรือเข้าสู่ระบบ` };
     }
 
-    const passwordHash = await hashPassword(password, cleanUser);
+    const passwordHash = await hashPassword(String(password), cleanUser);
     const now = new Date().toISOString();
     const newAccount = {
       username: cleanUser,
@@ -742,14 +907,17 @@ const AuthSystem = (() => {
   }
 
   async function login(username, password) {
-    const cleanUser = (username || '').trim().toLowerCase();
+    const cleanUser = String(username || '').trim().toLowerCase();
+    if (!cleanUser || isInvalidUsername(cleanUser)) {
+      return { ok: false, error: 'กรุณากรอกรหัสนักศึกษาหรือชื่อผู้ใช้ที่ถูกต้อง' };
+    }
     const accounts = await ensureSeedAccounts();
 
     // Sync latest account from Cloud so user can seamlessly continue on another device (skip ephemeral demo teacher)
     if (getCloudUrl() && cleanUser !== 'teacher') {
       const cloudAcc = await fetchSingleCloudAccount(cleanUser);
       if (cloudAcc) {
-        const localAcc = accounts[cleanUser];
+        const localAcc = hasOwn(accounts, cleanUser) ? accounts[cleanUser] : null;
         if (shouldAcceptCloudAccount(localAcc, cloudAcc)) {
           accounts[cleanUser] = cloudAcc;
           saveAccounts(accounts);
@@ -758,34 +926,26 @@ const AuthSystem = (() => {
     }
 
     const latestAccounts = loadAccounts();
-    const acc = latestAccounts[cleanUser];
+    const acc = hasOwn(latestAccounts, cleanUser) ? latestAccounts[cleanUser] : null;
     if (!acc) {
       return { ok: false, error: `ไม่พบบัญชีผู้ใช้ "${cleanUser}" กรุณาสมัครสมาชิกก่อน` };
     }
 
-    const inputHash = await hashPassword(password || '', cleanUser);
+    const inputHash = await hashPassword(String(password || ''), cleanUser);
     if (acc.passwordHash !== inputHash) {
       return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง' };
     }
 
     // Demo teacher ('teacher'): ephemeral in-memory session only (not saved to DB, cleared on tab/window close)
     if (cleanUser === 'teacher') {
-      demoTeacherMemoryAccount = {
-        ...acc,
-        lastLogin: new Date().toISOString(),
-        gameData: {
-          ...createEmptyGameData('อาจารย์ผู้สอน (Demo)', 'avatar6'),
-          xp: 9999,
-          freePlay: true,
-          coins: 999
-        }
-      };
+      demoTeacherMemoryAccount = createDemoTeacherAccount(acc);
       setSession('teacher');
       return { ok: true, account: demoTeacherMemoryAccount };
     }
 
     acc.lastLogin = new Date().toISOString();
-    if (acc.role === 'teacher' && acc.gameData) {
+    acc.gameData = normalizeGameData(acc.gameData, acc.fullName);
+    if (acc.role === 'teacher') {
       acc.gameData.xp = 9999;
       syncAccountToCloud(acc).catch(() => {});
     }
@@ -823,23 +983,16 @@ const AuthSystem = (() => {
 
   function getCurrentAccount() {
     const uname = getSessionUsername();
-    if (!uname) return null;
+    if (!uname || isInvalidUsername(uname)) return null;
     const accounts = loadAccounts();
     if (uname === 'teacher') {
-      if (!demoTeacherMemoryAccount && accounts['teacher']) {
-        demoTeacherMemoryAccount = {
-          ...accounts['teacher'],
-          gameData: {
-            ...createEmptyGameData('อาจารย์ผู้สอน (Demo)', 'avatar6'),
-            xp: 9999,
-            freePlay: true,
-            coins: 999
-          }
-        };
+      if (!demoTeacherMemoryAccount && hasOwn(accounts, 'teacher')) {
+        demoTeacherMemoryAccount = createDemoTeacherAccount(accounts['teacher']);
       }
-      return demoTeacherMemoryAccount || accounts['teacher'] || null;
+      return demoTeacherMemoryAccount || (hasOwn(accounts, 'teacher') ? accounts['teacher'] : null);
     }
-    return accounts[uname] || null;
+    if (!hasOwn(accounts, uname)) return null;
+    return accounts[uname];
   }
 
   function logout() {
@@ -848,17 +1001,19 @@ const AuthSystem = (() => {
 
   function updateCurrentGameData(gameData) {
     const uname = getSessionUsername();
-    if (!uname) return;
+    if (!uname || isInvalidUsername(uname) || !gameData || typeof gameData !== 'object') return;
     // Demo teacher ('teacher'): keep gameplay strictly in RAM (never persist to localStorage or Firebase DB)
     if (uname === 'teacher') {
-      if (demoTeacherMemoryAccount) {
-        demoTeacherMemoryAccount.gameData = { ...gameData, xp: 9999 };
+      if (!demoTeacherMemoryAccount) {
+        const accounts = loadAccounts();
+        demoTeacherMemoryAccount = createDemoTeacherAccount(hasOwn(accounts, 'teacher') ? accounts['teacher'] : null);
       }
+      demoTeacherMemoryAccount.gameData = { ...gameData, xp: 9999 };
       return;
     }
     const accounts = loadAccounts();
-    if (!accounts[uname]) return;
-    if (accounts[uname].role === 'teacher' && gameData) {
+    if (!hasOwn(accounts, uname)) return;
+    if (accounts[uname].role === 'teacher') {
       gameData.xp = 9999;
     }
     accounts[uname].gameData = gameData;
@@ -869,30 +1024,32 @@ const AuthSystem = (() => {
 
   function getAllAccountsList() {
     const accounts = loadAccounts();
-    return Object.values(accounts);
+    return Object.values(accounts).filter((acc) => acc && typeof acc === 'object' && acc.username && !acc._isMapSettings);
   }
 
   async function deleteAccount(username) {
     if (isDemoTeacherSession()) return false;
+    const clean = String(username || '').trim().toLowerCase();
+    if (!clean || clean === 'teacher' || isInvalidUsername(clean)) return false;
     const accounts = loadAccounts();
-    if (!accounts[username] || username === getSessionUsername()) return false;
-    delete accounts[username];
+    if (!hasOwn(accounts, clean) || clean === getSessionUsername()) return false;
+    delete accounts[clean];
     saveAccounts(accounts);
-    await deleteCloudAccount(username);
+    await deleteCloudAccount(clean);
     return true;
   }
 
   async function lookupStudent(studentId) {
-    const cleanId = (studentId || '').trim().toLowerCase();
-    if (!/^[a-z0-9._-]{3,24}$/.test(cleanId)) {
+    const cleanId = String(studentId || '').trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,24}$/.test(cleanId) || isInvalidUsername(cleanId)) {
       return { ok: false, error: 'รหัสนักศึกษาต้องเป็นตัวเลขหรือตัวอักษรภาษาอังกฤษ 3–24 ตัว (ห้ามเว้นวรรค)' };
     }
 
     const accounts = await ensureSeedAccounts();
-    if (getCloudUrl()) {
+    if (getCloudUrl() && cleanId !== 'teacher') {
       const cloudAcc = await fetchSingleCloudAccount(cleanId);
       if (cloudAcc) {
-        const localAcc = accounts[cleanId];
+        const localAcc = hasOwn(accounts, cleanId) ? accounts[cleanId] : null;
         if (shouldAcceptCloudAccount(localAcc, cloudAcc)) {
           accounts[cleanId] = cloudAcc;
           saveAccounts(accounts);
@@ -900,7 +1057,8 @@ const AuthSystem = (() => {
       }
     }
 
-    const acc = loadAccounts()[cleanId] || null;
+    const latest = loadAccounts();
+    const acc = hasOwn(latest, cleanId) ? latest[cleanId] : null;
     if (!acc) return { ok: true, exists: false, studentId: cleanId };
     return {
       ok: true,
@@ -911,7 +1069,7 @@ const AuthSystem = (() => {
     };
   }
 
-  async function studentQuickLogin({ studentId, fullName, classroom, password, avatar }) {
+  async function studentQuickLogin({ studentId, fullName, classroom, password, avatar } = {}) {
     const check = await lookupStudent(studentId);
     if (!check.ok) return check;
 
@@ -924,12 +1082,22 @@ const AuthSystem = (() => {
         if (!password) {
           return { ok: false, needPassword: true, account: acc, error: 'บัญชีนี้ตั้งรหัสผ่านไว้ กรุณากรอกรหัสผ่าน' };
         }
-        const hash = await hashPassword(password, cleanId);
+        const hash = await hashPassword(String(password), cleanId);
         if (acc.passwordHash !== hash) {
           return { ok: false, needPassword: true, account: acc, error: 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่' };
         }
       }
+      // Demo teacher ('teacher'): keep strictly in RAM even when logging in via Quick Login
+      if (cleanId === 'teacher') {
+        demoTeacherMemoryAccount = createDemoTeacherAccount(acc);
+        setSession('teacher');
+        return { ok: true, account: demoTeacherMemoryAccount, isNew: false };
+      }
       acc.lastLogin = new Date().toISOString();
+      acc.gameData = normalizeGameData(acc.gameData, acc.fullName);
+      if (acc.role === 'teacher') {
+        acc.gameData.xp = 9999;
+      }
       accounts[cleanId] = acc;
       saveAccounts(accounts);
       setSession(cleanId);
@@ -937,17 +1105,18 @@ const AuthSystem = (() => {
     }
 
     // First-time student: create account immediately
-    const cleanName = (fullName || '').trim();
-    const cleanClass = (classroom || '').trim() || '-';
+    const cleanName = String(fullName || '').trim();
+    const cleanClass = String(classroom || '').trim() || '-';
     if (!cleanName || cleanName.length < 2) {
       return { ok: false, needRegister: true, error: 'ไม่พบรหัสนักศึกษานี้ในระบบ กรุณากรอกชื่อ-นามสกุลเพื่อลงทะเบียนครั้งแรก' };
     }
-    if (password && password.length < 4) {
+    if (password && String(password).length < 4) {
       return { ok: false, needRegister: true, error: 'หากต้องการตั้งรหัสผ่านเสริม ต้องมีอย่างน้อย 4 ตัวอักษร (หรือเว้นว่างไว้ได้)' };
     }
 
-    const hasPw = Boolean(password && password.length >= 4);
-    const passwordHash = await hashPassword(hasPw ? password : ('sid:' + cleanId), cleanId);
+    const pwStr = password ? String(password) : '';
+    const hasPw = Boolean(pwStr && pwStr.length >= 4);
+    const passwordHash = await hashPassword(hasPw ? pwStr : ('sid:' + cleanId), cleanId);
     const now = new Date().toISOString();
     const newAcc = {
       username: cleanId,
@@ -971,7 +1140,7 @@ const AuthSystem = (() => {
 
   async function bulkImportStudents(rawText) {
     if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
-    const lines = (rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (!lines.length) return { ok: false, error: 'กรุณาวางรายชื่อนักศึกษาอย่างน้อย 1 บรรทัด' };
 
     const accounts = await ensureSeedAccounts();
@@ -979,27 +1148,29 @@ const AuthSystem = (() => {
     let updated = 0;
     let skipped = 0;
     const now = new Date().toISOString();
+    const stripCsvCell = (c) => String(c || '').trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"').trim();
 
     for (const line of lines) {
       // Support Tab (copy directly from Excel) or Comma
       const cols = line.includes('\t')
-        ? line.split('\t').map((c) => c.trim())
-        : line.split(',').map((c) => c.trim());
+        ? line.split('\t').map(stripCsvCell)
+        : line.split(',').map(stripCsvCell);
 
       const rawId = (cols[0] || '').toLowerCase().replace(/\s+/g, '');
       const fullName = cols[1] || '';
       const classroom = cols[2] || '-';
 
-      // Skip header row like "รหัสนักศึกษา, ชื่อ-นามสกุล"
-      if (!/^[a-z0-9._-]{3,24}$/.test(rawId) || !fullName) {
+      // Skip header row like "รหัสนักศึกษา, ชื่อ-นามสกุล" and reserved IDs
+      if (!/^[a-z0-9._-]{3,24}$/.test(rawId) || !fullName || rawId === 'teacher' || isInvalidUsername(rawId)) {
         skipped += 1;
         continue;
       }
 
-      if (accounts[rawId]) {
+      if (hasOwn(accounts, rawId)) {
         if (accounts[rawId].role !== 'teacher') {
           accounts[rawId].fullName = fullName;
           if (classroom && classroom !== '-') accounts[rawId].classroom = classroom;
+          accounts[rawId].gameData = normalizeGameData(accounts[rawId].gameData, fullName);
           accounts[rawId].gameData.playerName = fullName;
           accounts[rawId].updatedAt = now;
           await syncAccountToCloud(accounts[rawId]);
@@ -1035,148 +1206,297 @@ const AuthSystem = (() => {
 
   async function resetUserPassword(username, newPassword) {
     if (isDemoTeacherSession()) return false;
+    const clean = String(username || '').trim().toLowerCase();
+    if (!clean || clean === 'teacher' || isInvalidUsername(clean)) return false;
     const accounts = loadAccounts();
-    if (!accounts[username]) return false;
-    accounts[username].passwordHash = await hashPassword(newPassword, username);
-    accounts[username].passwordRequired = Boolean(newPassword);
-    accounts[username].updatedAt = new Date().toISOString();
+    if (!hasOwn(accounts, clean)) return false;
+    const pw = newPassword == null ? '' : String(newPassword);
+    accounts[clean].passwordHash = await hashPassword(pw, clean);
+    accounts[clean].passwordRequired = Boolean(pw);
+    accounts[clean].updatedAt = new Date().toISOString();
     saveAccounts(accounts);
-    await syncAccountToCloud(accounts[username]);
+    await syncAccountToCloud(accounts[clean]);
     return true;
   }
 
   /* ==================== OFFLINE SCORE CODE EXPORT / IMPORT ==================== */
+  function utf8ToBase64(str) {
+    if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function base64ToUtf8(b64) {
+    const bin = atob(b64);
+    if (typeof TextDecoder !== 'undefined') {
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  function countPuzzlesSolved(g) {
+    if (!g || typeof g !== 'object') return 0;
+    const direct =
+      toUniqueStringArray(g.solvedChmod).length +
+      toUniqueStringArray(g.solvedRaid).length +
+      toUniqueStringArray(g.solvedFirewall).length +
+      toUniqueStringArray(g.solvedSubnet).length;
+    return Math.max(direct, toSafeInt(g.importedPuzzles, 500));
+  }
+
   function encodeScoreReport(account) {
-    const g = account.gameData || {};
+    if (!account || typeof account !== 'object' || !account.username) return '';
+    const g = normalizeGameData(account.gameData, account.fullName);
+    const stars = Math.max(
+      Object.values(g.stageStars || {}).reduce((a, b) => a + toSafeInt(b, 3), 0),
+      toSafeInt(g.importedStars, 9999)
+    );
     const payload = {
       v: 2,
-      u: account.username,
-      n: account.fullName,
-      c: account.classroom,
-      r: account.role,
+      u: String(account.username).trim().toLowerCase(),
+      n: String(account.fullName || account.username).trim(),
+      c: String(account.classroom || '-').trim() || '-',
+      r: account.role === 'teacher' ? 'teacher' : 'student',
       av: g.avatar || '👨‍💻',
-      xp: g.xp || 0,
-      coins: g.coins || 0,
-      stars: Object.values(g.stageStars || {}).reduce((a, b) => a + b, 0),
-      labs: (g.completedLabs || []).length,
-      def: g.defenseHighScore || 0,
-      exam: g.examBestScore || 0,
+      xp: toSafeInt(g.xp),
+      coins: toSafeInt(g.coins),
+      stars,
+      labs: Math.max(g.completedLabs.length, toSafeInt(g.importedLabs, 200)),
+      vms: Math.max(g.installedVms.length, toSafeInt(g.importedVms, 50)),
+      puz: countPuzzlesSolved(g),
+      codex: Math.max(g.readChapters.length, toSafeInt(g.importedCodex, 100)),
+      streak: toSafeInt(g.bestCorrectStreak, 9999),
+      def: toSafeInt(g.defenseHighScore),
+      blitz: toSafeInt(g.blitzHighScore),
+      exam: toSafeInt(g.examBestScore, 100),
       pass: Boolean(g.examPassed),
-      badges: (g.unlockedBadges || []).length,
+      badges: Math.max(g.unlockedBadges.length, toSafeInt(g.importedBadges, 200)),
       ts: new Date().toISOString()
     };
     const json = JSON.stringify(payload);
-    return 'SOPS2:' + btoa(unescape(encodeURIComponent(json)));
+    return 'SOPS2:' + utf8ToBase64(json);
   }
 
   function importScoreReport(codeStr) {
     if (isDemoTeacherSession()) return { ok: false, error: DEMO_READONLY_ERR };
     try {
-      const cleaned = (codeStr || '').trim();
+      const cleaned = String(codeStr || '').trim();
       if (!cleaned.startsWith('SOPS2:')) {
         return { ok: false, error: 'รูปแบบรหัสคะแนนไม่ถูกต้อง (ต้องขึ้นต้นด้วย SOPS2:)' };
       }
-      const json = decodeURIComponent(escape(atob(cleaned.slice(6))));
+      const b64 = cleaned.slice(6).replace(/\s+/g, '');
+      if (!b64) {
+        return { ok: false, error: 'รหัสคะแนนว่างเปล่า กรุณาคัดลอกให้ครบทุกตัวอักษร' };
+      }
+      const json = base64ToUtf8(b64);
       const p = JSON.parse(json);
-      if (!p.u || !p.n) return { ok: false, error: 'ข้อมูลในรหัสคะแนนไม่ครบถ้วน' };
+      if (!p || typeof p !== 'object' || Array.isArray(p)) {
+        return { ok: false, error: 'โครงสร้างข้อมูลในรหัสคะแนนไม่ถูกต้อง' };
+      }
+
+      const cleanUser = String(p.u || '').trim().toLowerCase();
+      const cleanName = String(p.n || '').trim();
+      const cleanClass = String(p.c || '').trim() || '-';
+      if (!cleanUser || !cleanName) {
+        return { ok: false, error: 'ข้อมูลในรหัสคะแนนไม่ครบถ้วน' };
+      }
+      if (!/^[a-z0-9._-]{3,24}$/.test(cleanUser) || cleanUser === 'teacher' || isInvalidUsername(cleanUser)) {
+        return { ok: false, error: 'รหัสนักศึกษาในรหัสคะแนนไม่ถูกต้องหรือถูกสงวนสิทธิ์ไว้' };
+      }
 
       const accounts = loadAccounts();
-      const existing = accounts[p.u];
-      const baseGame = existing?.gameData || createEmptyGameData(p.n, p.av);
+      const existing = hasOwn(accounts, cleanUser) ? accounts[cleanUser] : null;
+      if (existing && existing.role === 'teacher') {
+        return { ok: false, error: 'ไม่สามารถนำเข้ารหัสคะแนนทับบัญชีครูผู้สอนได้' };
+      }
 
-      const existingStars = Object.values(baseGame.stageStars || {}).reduce((a, b) => a + b, 0);
+      const baseGame = normalizeGameData(existing?.gameData, cleanName, typeof p.av === 'string' ? p.av : undefined);
+      const existingStars = Object.values(baseGame.stageStars || {}).reduce((a, b) => a + toSafeInt(b, 3), 0);
+      const validTs = safeTimestamp(p.ts) ? new Date(p.ts).toISOString() : new Date().toISOString();
+
       const mergedData = {
         ...baseGame,
-        playerName: p.n,
-        avatar: p.av || baseGame.avatar,
-        xp: Math.max(baseGame.xp || 0, p.xp || 0),
-        coins: Math.max(baseGame.coins || 0, p.coins || 0),
-        defenseHighScore: Math.max(baseGame.defenseHighScore || 0, p.def || 0),
-        examBestScore: Math.max(baseGame.examBestScore || 0, p.exam || 0),
+        playerName: cleanName,
+        avatar: typeof p.av === 'string' && p.av.trim() ? p.av.trim() : baseGame.avatar,
+        xp: Math.max(baseGame.xp || 0, toSafeInt(p.xp)),
+        coins: Math.max(baseGame.coins || 0, toSafeInt(p.coins)),
+        defenseHighScore: Math.max(baseGame.defenseHighScore || 0, toSafeInt(p.def)),
+        blitzHighScore: Math.max(baseGame.blitzHighScore || 0, toSafeInt(p.blitz)),
+        examBestScore: Math.max(baseGame.examBestScore || 0, toSafeInt(p.exam, 100)),
         examPassed: Boolean(baseGame.examPassed || p.pass),
-        importedStars: Math.max(existingStars, p.stars || 0),
-        importedLabs: Math.max((baseGame.completedLabs || []).length, p.labs || 0),
-        importedBadges: Math.max((baseGame.unlockedBadges || []).length, p.badges || 0)
+        bestCorrectStreak: Math.max(baseGame.bestCorrectStreak || 0, toSafeInt(p.streak, 9999)),
+        importedStars: Math.max(existingStars, toSafeInt(baseGame.importedStars, 9999), toSafeInt(p.stars, 9999)),
+        importedLabs: Math.max(baseGame.completedLabs.length, toSafeInt(baseGame.importedLabs, 200), toSafeInt(p.labs, 200)),
+        importedVms: Math.max(baseGame.installedVms.length, toSafeInt(baseGame.importedVms, 50), toSafeInt(p.vms, 50)),
+        importedPuzzles: Math.max(countPuzzlesSolved(baseGame), toSafeInt(p.puz, 500)),
+        importedCodex: Math.max(baseGame.readChapters.length, toSafeInt(baseGame.importedCodex, 100), toSafeInt(p.codex, 100)),
+        importedBadges: Math.max(baseGame.unlockedBadges.length, toSafeInt(baseGame.importedBadges, 200), toSafeInt(p.badges, 200))
       };
 
-      accounts[p.u] = {
-        username: p.u,
-        fullName: p.n,
-        classroom: p.c || '-',
-        role: p.r === 'teacher' ? 'teacher' : 'student',
-        passwordHash: existing?.passwordHash || fallbackHash('imported:' + p.u),
-        createdAt: existing?.createdAt || p.ts,
-        updatedAt: p.ts,
-        lastLogin: p.ts,
+      accounts[cleanUser] = {
+        username: cleanUser,
+        fullName: cleanName,
+        classroom: cleanClass,
+        role: 'student',
+        passwordHash: existing?.passwordHash || fallbackHash('imported:' + cleanUser),
+        passwordRequired: Boolean(existing?.passwordRequired),
+        createdAt: existing?.createdAt || validTs,
+        updatedAt: validTs,
+        lastLogin: existing?.lastLogin && safeTimestamp(existing.lastLogin) > safeTimestamp(validTs)
+          ? existing.lastLogin
+          : validTs,
         gameData: mergedData
       };
 
       saveAccounts(accounts);
-      syncAccountToCloud(accounts[p.u]).catch(() => {});
-      return { ok: true, studentName: p.n, username: p.u };
+      syncAccountToCloud(accounts[cleanUser]).catch(() => {});
+      return { ok: true, studentName: cleanName, username: cleanUser };
     } catch {
       return { ok: false, error: 'ไม่สามารถถอดรหัสคะแนนได้ กรุณาตรวจสอบว่าคัดลอกมาครบทุกตัวอักษร' };
     }
   }
 
   /* ==================== CSV EXPORT (UTF-8 BOM FOR THAI EXCEL) ==================== */
-  function exportScoresCsv() {
+  function getRankLabelForXp(xp) {
+    const rankList = typeof RANKS !== 'undefined' && Array.isArray(RANKS) && RANKS.length ? RANKS : DEFAULT_RANKS;
+    const safeXp = toSafeInt(xp);
+    let idx = 0;
+    for (let i = 0; i < rankList.length; i++) {
+      if (safeXp >= (rankList[i].minXp || 0)) idx = i;
+    }
+    return `Lv.${idx + 1} ${rankList[idx].title}`;
+  }
+
+  function sanitizeCsvCell(v) {
+    if (v === null || v === undefined) return '""';
+    if (typeof v === 'number') {
+      return `"${Number.isFinite(v) ? v : 0}"`;
+    }
+    let s = String(v).replace(/\r\n|\r|\n/g, ' ');
+    // Guard against CSV/Excel formula injection (=, +, -, @, tab, CR) even after leading whitespace
+    if (s !== '-' && /^[\t\r ]*[=+\-@]|^[\t\r]/.test(s)) {
+      s = "'" + s;
+    }
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  function formatLastActive(acc) {
+    const ts = Math.max(safeTimestamp(acc?.updatedAt), safeTimestamp(acc?.lastLogin));
+    if (!ts) return '-';
+    try {
+      return new Date(ts).toLocaleString('th-TH');
+    } catch {
+      return new Date(ts).toISOString().slice(0, 19).replace('T', ' ');
+    }
+  }
+
+  function buildScoresCsv() {
     const rows = getAllAccountsList()
       .filter((a) => a.role === 'student')
-      .sort((a, b) => (b.gameData?.xp || 0) - (a.gameData?.xp || 0));
+      .sort((a, b) => toSafeInt(b.gameData?.xp) - toSafeInt(a.gameData?.xp));
+
+    const totalLabs = typeof CLI_LABS !== 'undefined' && Array.isArray(CLI_LABS) ? CLI_LABS.length : 30;
+    const totalVms = typeof VBoxSim !== 'undefined' && Array.isArray(VBoxSim.OS_MISSIONS) ? VBoxSim.OS_MISSIONS.length : 5;
+    const totalCodex = typeof CODEX_VOLUMES !== 'undefined' && Array.isArray(CODEX_VOLUMES) ? CODEX_VOLUMES.length : 20;
+    const hasPuzzleDefs =
+      typeof CHMOD_PUZZLES !== 'undefined' &&
+      typeof RAID_CHALLENGES !== 'undefined' &&
+      typeof FIREWALL_PUZZLES !== 'undefined' &&
+      typeof SUBNET_PUZZLES !== 'undefined';
+    const totalPuzzles = hasPuzzleDefs
+      ? CHMOD_PUZZLES.length + RAID_CHALLENGES.length + FIREWALL_PUZZLES.length + SUBNET_PUZZLES.length
+      : 0;
 
     const header = [
-      'รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'ห้องเรียน', 'XP รวม',
-      'ดาวแคมเปญ (เต็ม 450)', 'แล็บ CLI (เต็ม 30)', 'VirtualBox (เต็ม 5)', 'Packet Defense สูงสุด',
-      'Lightning Blitz สูงสุด', 'คะแนนสอบสูงสุด (เต็ม 30)', 'เกียรติบัตร', 'เหรียญตรา', 'อัปเดตล่าสุด'
+      'รหัสนักศึกษา',
+      'ชื่อ-นามสกุล',
+      'ห้องเรียน',
+      'ระดับ/ตำแหน่ง',
+      'XP รวม',
+      'ดาวแคมเปญ (เต็ม 450)',
+      `แล็บ CLI (เต็ม ${totalLabs})`,
+      `VirtualBox (เต็ม ${totalVms})`,
+      totalPuzzles > 0 ? `พัซเซิลที่ผ่าน (เต็ม ${totalPuzzles})` : 'พัซเซิลที่ผ่าน',
+      `คลังตำรา Codex (เต็ม ${totalCodex})`,
+      'สถิติตอบถูกต่อเนื่องสูงสุด',
+      'Packet Defense สูงสุด',
+      'Lightning Blitz สูงสุด',
+      'คะแนนสอบสูงสุด (เต็ม 30)',
+      'เกียรติบัตร',
+      'เหรียญตรา',
+      'เข้าใช้งานล่าสุด'
     ];
 
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [header.map(esc).join(',')];
+    const lines = [header.map(sanitizeCsvCell).join(',')];
 
     rows.forEach((acc) => {
-      const g = acc.gameData || {};
+      const g = normalizeGameData(acc.gameData, acc.fullName);
       const stars = Math.max(
-        Object.values(g.stageStars || {}).reduce((s, x) => s + x, 0),
-        g.importedStars || 0
+        Object.values(g.stageStars || {}).reduce((s, x) => s + toSafeInt(x, 3), 0),
+        toSafeInt(g.importedStars, 9999)
       );
-      const labs = Math.max((g.completedLabs || []).length, g.importedLabs || 0);
-      const vbox = Array.isArray(g.installedVms) ? g.installedVms.length : 0;
-      const badges = Math.max((g.unlockedBadges || []).length, g.importedBadges || 0);
+      const labs = Math.max(g.completedLabs.length, toSafeInt(g.importedLabs, 200));
+      const vbox = Math.max(g.installedVms.length, toSafeInt(g.importedVms, 50));
+      const puzzles = countPuzzlesSolved(g);
+      const codex = Math.max(g.readChapters.length, toSafeInt(g.importedCodex, 100));
+      const badges = Math.max(g.unlockedBadges.length, toSafeInt(g.importedBadges, 200));
       lines.push([
         acc.username,
-        acc.fullName,
+        acc.fullName || '-',
         acc.classroom || '-',
-        g.xp || 0,
+        getRankLabelForXp(g.xp),
+        g.xp,
         stars,
         labs,
         vbox,
-        g.defenseHighScore || 0,
-        g.blitzHighScore || 0,
-        g.examBestScore || 0,
+        puzzles,
+        codex,
+        g.bestCorrectStreak,
+        g.defenseHighScore,
+        g.blitzHighScore,
+        g.examBestScore,
         g.examPassed ? 'ผ่าน' : 'ยังไม่ผ่าน',
         badges,
-        acc.updatedAt ? new Date(acc.updatedAt).toLocaleString('th-TH') : '-'
-      ].map(esc).join(','));
+        formatLastActive(acc)
+      ].map(sanitizeCsvCell).join(','));
     });
 
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const dateTag = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `serverops_scores_${dateTag}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    return rows.length;
+    return {
+      count: rows.length,
+      csv: '\uFEFF' + lines.join('\r\n')
+    };
+  }
+
+  function exportScoresCsv() {
+    const { count, csv } = buildScoresCsv();
+    if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `serverops_scores_${dateTag}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      }, 1000);
+    }
+    return count;
   }
 
   return {
     TEACHER_SIGNUP_CODE,
     ensureSeedAccounts,
     createEmptyGameData,
+    normalizeGameData,
     lookupStudent,
     studentQuickLogin,
     bulkImportStudents,
@@ -1190,6 +1510,7 @@ const AuthSystem = (() => {
     resetUserPassword,
     encodeScoreReport,
     importScoreReport,
+    buildScoresCsv,
     exportScoresCsv,
     getCloudUrl,
     setCloudUrl,
@@ -1198,6 +1519,7 @@ const AuthSystem = (() => {
     syncAccountToCloud,
     pullAllFromCloud,
     pushAllToCloud,
+    shouldAcceptCloudAccount,
     getMapLockConfig,
     saveMapLockConfig,
     pullMapLockConfigFromCloud,
