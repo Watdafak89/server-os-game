@@ -130,6 +130,9 @@ const AuthSystem = (() => {
         battlesWon: 0,
         labsOrPuzzles: 0,
         arcadePlayed: 0,
+        arcadeXpEarned: 0,
+        consolationXpEarned: 0,
+        boostUsedToday: 0,
         claimed: []
       },
       examBestScore: 0,
@@ -394,7 +397,9 @@ const AuthSystem = (() => {
     const cloudTime = cloudAcc?.updatedAt ? new Date(cloudAcc.updatedAt).getTime() : 0;
     const localXp = localAcc?.gameData?.xp || 0;
     const cloudXp = cloudAcc?.gameData?.xp || 0;
-    return cloudTime >= localTime || cloudXp > localXp;
+    if (cloudTime > localTime) return true;
+    if (localTime > cloudTime) return false;
+    return cloudXp > localXp;
   }
 
   function applyMapResetToAccount(acc, options = {}) {
@@ -724,6 +729,7 @@ const AuthSystem = (() => {
       lastLogin: now,
       gameData: {
         ...createEmptyGameData(cleanName, avatar || (role === 'teacher' ? '🛡️' : '👨‍💻')),
+        xp: role === 'teacher' ? 9999 : 0,
         freePlay: role === 'teacher'
       }
     };

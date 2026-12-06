@@ -5,11 +5,11 @@
   /* ==================== UNIFIED XP ECONOMY BALANCING ==================== */
   // Normalize rewards across all modes so Campaign, CLI, VirtualBox, Puzzles, Codex, Arcade & Exam stay well-balanced
   const CONT_STAGE_XP = {
-    1: [20, 25, 35],
-    2: [25, 30, 42],
-    3: [30, 35, 50],
-    4: [35, 40, 58],
-    5: [40, 45, 65]
+    1: [30, 35, 50],
+    2: [35, 40, 55],
+    3: [40, 45, 65],
+    4: [45, 50, 75],
+    5: [50, 55, 85]
   };
   CAMPAIGN_ZONES.forEach((zone) => {
     const c = Math.max(1, Math.min(5, zone.continent || 1));
@@ -35,7 +35,10 @@
   let selectedRegAvatar = 'avatar1';
   let lbSortBy = 'xp';
   let defIntervalId = null;
+  let defTimeoutId = null;
   let blitzIntervalId = null;
+  let blitzTimeoutId = null;
+  let codexReadTimer = null;
 
   function getAvatarTierClass(level, role) {
     if (role === 'teacher') return 'av-tier-teacher';
@@ -132,13 +135,31 @@
   }
 
   function getTodayKey() {
-    return new Date().toISOString().slice(0, 10);
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
   function ensureTodayQuests() {
     const today = getTodayKey();
     if (!state.dailyQuests || state.dailyQuests.date !== today) {
-      state.dailyQuests = { date: today, battlesWon: 0, labsOrPuzzles: 0, arcadePlayed: 0, claimed: [] };
+      state.dailyQuests = {
+        date: today,
+        battlesWon: 0,
+        labsOrPuzzles: 0,
+        arcadePlayed: 0,
+        arcadeXpEarned: 0,
+        consolationXpEarned: 0,
+        boostUsedToday: 0,
+        claimed: []
+      };
+    } else {
+      if (!Array.isArray(state.dailyQuests.claimed)) state.dailyQuests.claimed = [];
+      if (typeof state.dailyQuests.arcadeXpEarned !== 'number') state.dailyQuests.arcadeXpEarned = 0;
+      if (typeof state.dailyQuests.consolationXpEarned !== 'number') state.dailyQuests.consolationXpEarned = 0;
+      if (typeof state.dailyQuests.boostUsedToday !== 'number') state.dailyQuests.boostUsedToday = 0;
     }
     if (isTeacherAccount()) {
       state.dailyQuests.battlesWon = Math.max(1, state.dailyQuests.battlesWon || 0);
@@ -239,6 +260,7 @@
   }
 
   function deductXp(amount) {
+    if (isTeacherAccount()) return 0;
     const prev = Math.max(0, state.xp || 0);
     const loss = Math.max(0, Math.round(Number(amount) || 0));
     const next = Math.max(0, prev - loss);
@@ -247,6 +269,17 @@
     saveState();
     renderHud();
     return actualLoss;
+  }
+
+  const BOOST_DAILY_LIMIT = 2;
+  const CODEX_READ_XP = 15;
+  const CODEX_READ_COINS = 15;
+
+  function clearCodexReadTimer() {
+    if (codexReadTimer) {
+      clearInterval(codexReadTimer);
+      codexReadTimer = null;
+    }
   }
 
   const ARCADE_DAILY_XP_CAP = 90;
@@ -582,6 +615,8 @@
     SoundFX.click();
     stopDefenseTimer();
     stopBlitzTimer();
+    clearBattleCooldowns();
+    clearCodexReadTimer();
     SoundFX.setBgmTrack('town');
     $('gameShell').classList.add('hidden');
     $('titleScreen').classList.remove('hidden');
@@ -592,6 +627,8 @@
     SoundFX.click();
     stopDefenseTimer();
     stopBlitzTimer();
+    clearBattleCooldowns();
+    clearCodexReadTimer();
     SoundFX.setBgmTrack('town');
     AuthSystem.logout();
     currentAccount = null;
@@ -611,6 +648,9 @@
     }
     if (screenName !== 'battle') {
       clearBattleCooldowns();
+    }
+    if (screenName !== 'codex') {
+      clearCodexReadTimer();
     }
     if (screenName === 'teacher' && currentAccount?.role !== 'teacher') {
       showToast('⚠️ หน้านี้สงวนสิทธิ์เฉพาะบัญชีครูผู้สอนเท่านั้น');
@@ -710,6 +750,8 @@
       const claimBtn = card.querySelector('.dq-claim');
       if (claimBtn) {
         claimBtn.addEventListener('click', () => {
+          ensureTodayQuests();
+          if (state.dailyQuests.claimed.includes(dq.id)) return;
           state.dailyQuests.claimed.push(dq.id);
           grantRewards(dq.xp, dq.coins);
           SoundFX.coin();
@@ -2074,6 +2116,7 @@
       _isRetry: false
     }));
 
+    const isReplayStage = Boolean(state.stageStars[stage.id]);
     battle = {
       stage,
       questions: randomizedQuestions,
@@ -2087,6 +2130,9 @@
       correctCount: 0,
       wrongCount: 0,
       wrongStreak: 0,
+      isReplay: isReplayStage,
+      xpLostThisBattle: 0,
+      maxXpLossThisBattle: Math.floor((stage.xp || 0) * 0.5),
       questionShownAt: Date.now(),
       shieldActive: false,
       hintUsedThisQ: false,
@@ -2248,6 +2294,7 @@
       let wasBlocked = false;
       let xpPenalty = 0;
       let actualXpLost = 0;
+      let penaltyCapHit = false;
       if (battle.shieldActive) {
         wasBlocked = true;
         SoundFX.shield();
@@ -2260,8 +2307,14 @@
       } else {
         SoundFX.wrong();
         battle.playerHp = Math.max(0, battle.playerHp - 1);
-        xpPenalty = (isFastSpam || battle.wrongStreak >= 2) ? 20 : 10;
-        actualXpLost = deductXp(xpPenalty);
+        if (!isTeacherAccount() && !battle.isReplay) {
+          const rawPenalty = (isFastSpam || battle.wrongStreak >= 2) ? 10 : 5;
+          const remainCap = Math.max(0, (battle.maxXpLossThisBattle || 0) - (battle.xpLostThisBattle || 0));
+          xpPenalty = Math.min(rawPenalty, remainCap);
+          penaltyCapHit = remainCap <= 0;
+          actualXpLost = xpPenalty > 0 ? deductXp(xpPenalty) : 0;
+          battle.xpLostThisBattle = (battle.xpLostThisBattle || 0) + actualXpLost;
+        }
         setTimeout(() => {
           triggerShake('playerCombatant');
           animateClass('combatArena', 'arena-shake-heavy', 480);
@@ -2288,9 +2341,15 @@
 
       const xpLossTag = wasBlocked
         ? ''
-        : (actualXpLost > 0
-          ? ` (หัก -${actualXpLost} XP • คงเหลือ ${state.xp} XP)`
-          : ' (XP คงเหลือ 0 XP)');
+        : (isTeacherAccount()
+          ? ' (บัญชีครูไม่หัก XP)'
+          : (battle.isReplay
+            ? ' (โหมดทบทวนด่าน — ไม่หัก XP)'
+            : (actualXpLost > 0
+              ? ` (หัก -${actualXpLost} XP • คงเหลือ ${state.xp} XP)`
+              : (penaltyCapHit
+                ? ` (ถึงเพดานหัก XP ของด่านนี้แล้ว • คงเหลือ ${state.xp} XP)`
+                : ' (XP คงเหลือ 0 XP)'))));
       const headMsg = wasBlocked
         ? '🛡️ UPS Shield ป้องกันความเสียหายและ XP ไว้ได้!'
         : `💥 เซิร์ฟเวอร์ได้รับความเสียหาย!${xpLossTag}`;
@@ -2382,8 +2441,12 @@
         : (improvedStars
           ? `ทำลายสถิติดาวสำเร็จ! (สถิติใหม่: ${state.stageStars[battle.stage.id]} ดาว • รับโบนัส +${earnedXp} XP)`
           : `ทบทวนด่านสำเร็จ! (ผ่านด่านนี้แล้วจึงไม่ได้รับ XP ซ้ำ เพื่อป้องกัน XP เฟ้อ)`);
+      const xpLostInBattle = battle.xpLostThisBattle || 0;
+      const netXpNote = isFirstClear && xpLostInBattle > 0
+        ? ` (สุทธิ +${Math.max(0, earnedXp - xpLostInBattle)} XP)`
+        : '';
       $('outcomeRewards').innerHTML = `
-        <div class="reward-box"><span>XP ที่ได้รับ</span><strong>${earnedXp > 0 ? `+${earnedXp} XP` : '0 XP (ด่านซ้ำ)'}</strong></div>
+        <div class="reward-box"><span>XP ที่ได้รับ</span><strong>${earnedXp > 0 ? `+${earnedXp} XP${netXpNote}` : '0 XP (ด่านซ้ำ)'}</strong></div>
         <div class="reward-box"><span>เหรียญรางวัล</span><strong>+💰 ${earnedCoins}</strong></div>
         <div class="reward-box"><span>Server HP คงเหลือ</span><strong>${battle.playerHp}/${battle.maxPlayerHp}</strong></div>
       `;
@@ -2404,7 +2467,7 @@
       const missedCount = battle.wrongCount || 0;
       let consolationXp = 0;
       let consolationNote = '0 XP';
-      if (missedCount >= 3) {
+      if (!battle.isReplay && battle.correctCount >= 1 && missedCount >= 3) {
         const { granted, remainingAfter } = applyConsolationXpCap(5);
         consolationXp = granted;
         if (granted > 0) {
@@ -2413,6 +2476,10 @@
         } else {
           consolationNote = '0 XP (รับโควตาปลอบใจครบ 30 XP/วันแล้ว)';
         }
+      } else if (battle.isReplay) {
+        consolationNote = '0 XP (โหมดทบทวนด่าน — ไม่เสีย XP)';
+      } else if (battle.correctCount === 0) {
+        consolationNote = '0 XP (ต้องตอบถูกอย่างน้อย 1 ข้อเพื่อรับ XP ปลอบใจ)';
       }
       $('outcomeSub').textContent = consolationXp > 0
         ? `ตอบผิด ${missedCount} ข้อ — รับ +${consolationXp} XP ปลอบใจความพยายาม! ลองทบทวนเนื้อหาในคัมภีร์แล้วกลับมาสู้ใหม่นะ`
@@ -3034,6 +3101,8 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
   function stopDefenseTimer() {
     clearInterval(defIntervalId);
     defIntervalId = null;
+    clearTimeout(defTimeoutId);
+    defTimeoutId = null;
   }
 
   function updateDefHud() {
@@ -3060,7 +3129,8 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       timeMs: 9000,
       maxTimeMs: 9000,
       card: null,
-      locked: false
+      locked: false,
+      finished: false
     };
 
     $('defIntro').classList.add('hidden');
@@ -3128,7 +3198,9 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     $('defFeedback').textContent = `⏱️ หมดเวลา! แพ็กเก็ตหลุดเข้า Firewall — คำตอบคือ Port ${def.card.port} (${def.card.proto})`;
     updateDefHud();
 
-    setTimeout(() => {
+    defTimeoutId = setTimeout(() => {
+      defTimeoutId = null;
+      if (def.finished) return;
       if (def.hearts <= 0) endDefenseGame();
       else spawnNextPacket();
     }, 900);
@@ -3171,13 +3243,17 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     }
 
     updateDefHud();
-    setTimeout(() => {
+    defTimeoutId = setTimeout(() => {
+      defTimeoutId = null;
+      if (def.finished) return;
       if (def.waveMode && def.hearts <= 0) endDefenseGame();
       else spawnNextPacket();
     }, 750);
   }
 
   function endDefenseGame() {
+    if (def.finished) return;
+    def.finished = true;
     stopDefenseTimer();
     $('defPlay').classList.add('hidden');
     $('defOver').classList.remove('hidden');
@@ -3186,7 +3262,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     const { granted: xp, remainingAfter } = applyArcadeXpCap(rawXp);
     const coins = Math.min(60, Math.round(def.score / 45));
     if (def.score > state.defenseHighScore) state.defenseHighScore = def.score;
-    bumpDailyQuest('arcadePlayed');
+    if (def.correctCount >= 3) bumpDailyQuest('arcadePlayed');
     grantRewards(xp, coins);
 
     $('defOverStats').innerHTML = `
@@ -3218,6 +3294,8 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
   function stopBlitzTimer() {
     clearInterval(blitzIntervalId);
     blitzIntervalId = null;
+    clearTimeout(blitzTimeoutId);
+    blitzTimeoutId = null;
   }
 
   function updateBlitzHud() {
@@ -3239,7 +3317,9 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       count: 0,
       queue: shuffle(BLITZ_QUESTIONS),
       current: null,
-      locked: false
+      locked: false,
+      finished: false,
+      xpLostThisRound: 0
     };
     $('blitzIntro').classList.add('hidden');
     $('blitzOver').classList.add('hidden');
@@ -3293,20 +3373,33 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       blitz.combo = 1;
       blitz.timeLeft = Math.max(0, blitz.timeLeft - 3);
       state.currentCorrectStreak = 0;
-      const lostXp = deductXp(5);
+      ensureTodayQuests();
+      const hasArcadeQuota = (state.dailyQuests.arcadeXpEarned || 0) < ARCADE_DAILY_XP_CAP;
+      const canPenalizeBlitz = !isTeacherAccount() && hasArcadeQuota && (blitz.xpLostThisRound || 0) < 9;
+      const lostXp = canPenalizeBlitz ? deductXp(3) : 0;
+      blitz.xpLostThisRound = (blitz.xpLostThisRound || 0) + lostXp;
       fb.style.color = 'var(--danger)';
       fb.textContent = `❌ ผิด! (-3 วิ${lostXp > 0 ? `, -${lostXp} XP` : ''}) — ${blitz.current.fact}`;
     }
 
     updateBlitzHud();
     if (blitz.timeLeft <= 0) {
-      setTimeout(finishBlitz, 500);
+      stopBlitzTimer();
+      blitzTimeoutId = setTimeout(() => {
+        blitzTimeoutId = null;
+        finishBlitz();
+      }, 500);
     } else {
-      setTimeout(nextBlitzQuestion, 850);
+      blitzTimeoutId = setTimeout(() => {
+        blitzTimeoutId = null;
+        if (!blitz.finished && blitz.timeLeft > 0) nextBlitzQuestion();
+      }, 850);
     }
   }
 
   function finishBlitz() {
+    if (blitz.finished) return;
+    blitz.finished = true;
     stopBlitzTimer();
     $('blitzPlay').classList.add('hidden');
     $('blitzOver').classList.remove('hidden');
@@ -3315,7 +3408,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     const { granted: xp, remainingAfter } = applyArcadeXpCap(rawXp);
     const coins = Math.min(60, Math.round(blitz.score / 40));
     if (blitz.score > (state.blitzHighScore || 0)) state.blitzHighScore = blitz.score;
-    bumpDailyQuest('arcadePlayed');
+    if (blitz.correct >= 3) bumpDailyQuest('arcadePlayed');
     grantRewards(xp, coins);
     SoundFX.levelUp();
 
@@ -3732,8 +3825,19 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       let canBuy = state.coins >= item.price;
 
       if (item.id === 'boost') {
-        ownedText = state.xpBoostActive ? '🔥 กำลังเปิดใช้งาน (x2 ด่านถัดไป)' : 'ยังไม่ได้เปิดใช้งาน';
-        if (state.xpBoostActive) canBuy = false;
+        ensureTodayQuests();
+        const usedToday = state.dailyQuests.boostUsedToday || 0;
+        const remainToday = Math.max(0, BOOST_DAILY_LIMIT - usedToday);
+        if (state.xpBoostActive) {
+          ownedText = `🔥 กำลังเปิดใช้งาน (x2 ด่านใหม่ถัดไป) • เหลือสิทธิ์วันนี้ ${remainToday}/${BOOST_DAILY_LIMIT}`;
+          canBuy = false;
+        } else if (remainToday <= 0) {
+          ownedText = `🔒 ซื้อครบโควตาวันนี้แล้ว (${BOOST_DAILY_LIMIT}/${BOOST_DAILY_LIMIT} ครั้ง)`;
+          btnLabel = 'ครบโควตาวันนี้แล้ว';
+          canBuy = false;
+        } else {
+          ownedText = `ยังไม่ได้เปิดใช้งาน • ซื้อได้อีก ${remainToday}/${BOOST_DAILY_LIMIT} ครั้งวันนี้`;
+        }
       } else if (isWarpPass) {
         if (warpBought) {
           ownedText = warpInBag > 0
@@ -3763,17 +3867,26 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
           showToast('🔒 คุณใช้สิทธิ์ซื้อ Dimensional Zone Warp Pass ครบ 1 ครั้งแล้ว!');
           return;
         }
-        state.coins -= item.price;
         if (item.id === 'boost') {
+          ensureTodayQuests();
+          if (state.xpBoostActive || (state.dailyQuests.boostUsedToday || 0) >= BOOST_DAILY_LIMIT) {
+            SoundFX.wrong();
+            showToast(`🔒 ซื้อ Overclock XP Boost ครบโควตา ${BOOST_DAILY_LIMIT} ครั้ง/วันแล้ว!`);
+            return;
+          }
+          state.coins -= item.price;
           state.xpBoostActive = true;
+          state.dailyQuests.boostUsedToday = (state.dailyQuests.boostUsedToday || 0) + 1;
           SoundFX.coin();
           showToast(`🛒 ซื้อ ${item.icon} ${item.name} สำเร็จ!`);
         } else if (isWarpPass) {
+          state.coins -= item.price;
           state.warpPassPurchased = true;
           state.inventory.warp_pass = 1;
           SoundFX.levelUp();
           showToast('🌀 ซื้อ Dimensional Zone Warp Pass สำเร็จ! ไปที่แผนที่โลกแล้วคลิกโซนที่ล็อกเพื่อปลดล็อกข้ามโซนได้เลย!');
         } else {
+          state.coins -= item.price;
           state.inventory[item.id] = (state.inventory[item.id] || 0) + 1;
           SoundFX.coin();
           showToast(`🛒 ซื้อ ${item.icon} ${item.name} สำเร็จ!`);
@@ -3854,7 +3967,7 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
         <div class="book-title">${vol.title}</div>
         <div class="book-sub">${vol.subtitle}</div>
         <div class="book-foot">
-          <span>${isRead ? '✅ อ่านเข้าใจแล้ว' : '📘 ยังไม่ได้อ่าน (+25 XP)'}</span>
+          <span>${isRead ? '✅ อ่านเข้าใจแล้ว' : `📘 ยังไม่ได้อ่าน (+${CODEX_READ_XP} XP)`}</span>
           <span class="book-cta">เปิดอ่านตำรา →</span>
         </div>
       `;
@@ -3943,19 +4056,35 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     $('codexNextBtn').disabled = isLast;
     $('codexNextBottomBtn').disabled = isLast;
 
+    clearCodexReadTimer();
     const markBtn = $('codexMarkReadBtn');
     if (isRead) {
       markBtn.textContent = '✅ อ่านบทนี้เรียบร้อยแล้ว';
       markBtn.disabled = true;
-    } else {
-      markBtn.textContent = '✅ ทำเครื่องหมายว่าอ่านเข้าใจแล้ว (+25 XP, 💰20)';
+    } else if (isTeacherAccount()) {
+      markBtn.textContent = `✅ ทำเครื่องหมายว่าอ่านเข้าใจแล้ว (+${CODEX_READ_XP} XP, 💰${CODEX_READ_COINS})`;
       markBtn.disabled = false;
+    } else {
+      let remainSec = 5;
+      markBtn.disabled = true;
+      markBtn.textContent = `📖 กำลังอ่านบทเรียน... รอสักครู่ (${remainSec} วิ)`;
+      codexReadTimer = setInterval(() => {
+        remainSec -= 1;
+        if (remainSec <= 0) {
+          clearCodexReadTimer();
+          markBtn.disabled = false;
+          markBtn.textContent = `✅ ทำเครื่องหมายว่าอ่านเข้าใจแล้ว (+${CODEX_READ_XP} XP, 💰${CODEX_READ_COINS})`;
+        } else {
+          markBtn.textContent = `📖 กำลังอ่านบทเรียน... รอสักครู่ (${remainSec} วิ)`;
+        }
+      }, 1000);
     }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function closeCodexReader() {
+    clearCodexReadTimer();
     SoundFX.click();
     activeCodexIdx = null;
     $('codexReaderView').classList.add('hidden');
@@ -4043,14 +4172,14 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
     if (activeCodexIdx < CODEX_VOLUMES.length - 1) { SoundFX.click(); openCodexChapter(activeCodexIdx + 1); }
   });
   $('codexMarkReadBtn').addEventListener('click', () => {
-    if (activeCodexIdx === null) return;
+    if (activeCodexIdx === null || $('codexMarkReadBtn').disabled) return;
     const vol = CODEX_VOLUMES[activeCodexIdx];
     if (!state.readChapters) state.readChapters = [];
     if (!state.readChapters.includes(vol.id)) {
       state.readChapters.push(vol.id);
-      grantRewards(25, 20);
+      grantRewards(CODEX_READ_XP, CODEX_READ_COINS);
       SoundFX.coin();
-      showToast(`📖 บันทึกว่าอ่าน "${vol.vol}" เข้าใจแล้ว! (+25 XP, +💰20)`);
+      showToast(`📖 บันทึกว่าอ่าน "${vol.vol}" เข้าใจแล้ว! (+${CODEX_READ_XP} XP, +💰${CODEX_READ_COINS})`);
       openCodexChapter(activeCodexIdx);
     }
   });
@@ -5057,7 +5186,6 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
       openAvatarModal();
     }
   });
-  $('titleChangeAvatarBtn')?.addEventListener('click', openAvatarModal);
   $('closeAvatarModalBtn').addEventListener('click', closeAvatarModal);
   $('avatarModal').addEventListener('click', (e) => {
     if (e.target === $('avatarModal')) closeAvatarModal();
@@ -5097,9 +5225,22 @@ www-data  1422  0.4  0.8  55320 14800 ?   S    00:02   0:11 nginx: worker proces
 
   $('resetSaveBtn').addEventListener('click', () => {
     if (!currentAccount) return;
+    if (blockDemoTeacherWrite()) return;
     if (confirm(`ต้องการล้างความก้าวหน้าเกมทั้งหมดของบัญชี "${currentAccount.username}" ใช่หรือไม่?`)) {
+      const nowIso = new Date().toISOString();
       state = AuthSystem.createEmptyGameData(currentAccount.fullName, state.avatar);
-      if (currentAccount.role === 'teacher') state.freePlay = true;
+      if (currentAccount.role === 'teacher') {
+        state.freePlay = true;
+        state.xp = 9999;
+        state.unlockedBadges = BADGES.map((b) => b.id);
+        ALL_STAGES_FLAT.forEach((st) => {
+          state.stageStars[st.id] = 3;
+        });
+      } else {
+        state.xpResetAt = nowIso;
+        state.mapResetAt = nowIso;
+      }
+      ensureTodayQuests();
       saveState();
       renderHud();
       renderWorldMap();
